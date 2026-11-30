@@ -5,7 +5,15 @@ Atualizado em 2026-11-29. **Próxima sessão: comece por "Congelamento das issue
 pendências) está em "Começar aqui (2026-11-26)"; o trabalho antigo no jogo, em "Retomar aqui (2026-11-16)". Leia
 antes de qualquer tarefa; atualize ao terminar uma sessão.
 
-## Congelamento das issues #2 e #4: corrigido em 2026-11-29 (não publicado)
+## Congelamento das issues #2 e #4: corrigido e publicado na v0.5.1 (2026-11-29)
+
+**Publicado:** release **v0.5.1** (tag, workflow Release, rascunho conferido: checksums, correção no zip e no
+tarball, setup abre; publicada como release normal) e comentários na #2 e na #4 explicando a causa e pedindo para
+jogarem mais de 40 min (e o `hwder.log` se travar). Na #4 também ficou dito que as paradas de primeira vez dos efeitos
+são outra coisa, a próxima frente. **Tropeço do workflow:** a primeira release feita **pela tag** falhou no
+"Draft release": `$where = if (...) { @('--verify-tag') }` vira uma string, e splatting de string passa as letras ao
+`gh` (`no matches found for '-'`). Corrigido com `@(if ...)` (a v0.5.0 tinha saído pelo botão, que usa
+`--target sha`, duas palavras). Tag apagada e refeita no commit da correção.
 
 Novos logs nas issues: #2 (Windows, v0.3.0, congelou aos 39 min e não voltou) e #4 (Deck, v0.5.0, aos 22 min). **Não
 eram shaders.** Nos dois, `stall: no frame` com a GPU ociosa, a `MainThread` esperando o mutex `0x20821e2ba8` (o
@@ -28,8 +36,8 @@ o "terminou" dela segurando um lock) e a thread mais nova presa num mutex havia 
   normal sem a variável também ok (26).
 - `few.exe` de `Jogar no PC` foi recompilado com a correção (`gerar-few.ps1 -SoBuild` com os caminhos do
   `%LOCALAPPDATA%\FEW-Recomp\setup.ini`; não há `Game Files` nesta cópia).
-- **Falta:** publicar (o dono decide; uma v0.5.1 só com isso faz sentido) e pedir nova rodada aos usuários da #2 e da
-  #4 depois. As travadas de 4–10 s na primeira vez que um efeito aparece (seção abaixo) continuam: são outra coisa.
+- **Falta:** o retorno dos usuários da #2 e da #4. As travadas de 4–10 s na primeira vez que um efeito aparece
+  (seção abaixo) continuam: são outra coisa, e a próxima tarefa pedida pelo dono (compute no catálogo).
 
 Issues novas em 2026-11-28/29, ainda sem resposta nem investigação: **#5** tela cinza por um instante ao recusar
 pular uma cutscene (Fedora); **#6** pedido de resolução interna 1440p/4K (hoje a escala fica em 1×, "Known limits"
