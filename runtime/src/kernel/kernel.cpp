@@ -298,14 +298,19 @@ void signal_process_wide_key(u64 key, s32 count) {
         CvWaiter* w = best->second;
         g_cv_waiters.erase(best);
         w->signaled = true;
-        // Try to acquire the mutex on the waiter's behalf.
+        // Try to acquire the mutex on the waiter's behalf, in one atomic step as HOS does (UpdateLockAtomic): free
+        // -> the waiter's handle, held -> set the waiters bit. Guest lock/unlock is a CAS outside the kernel lock,
+        // so a load followed by a separate store or OR raced with it: an unlock in between left 0x40000000 (waiters,
+        // no owner), which nobody would ever release, and every later locker slept forever (host_kernel_test's
+        // stress hits it within seconds; with the handle fix of issues #2/#4 it was the remaining deadlock).
         u32 v = __atomic_load_n((u32*)w->mutex_addr, __ATOMIC_SEQ_CST);
+        while (!__atomic_compare_exchange_n((u32*)w->mutex_addr, &v, v == 0 ? w->handle : v | kHasWaiters, false,
+                                            __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST)) {
+        }
         if (v == 0) {
-            __atomic_store_n((u32*)w->mutex_addr, w->handle, __ATOMIC_SEQ_CST);
             w->mw.acquired = true;
             wake_thread(w->thread);
         } else {
-            __atomic_fetch_or((u32*)w->mutex_addr, kHasWaiters, __ATOMIC_SEQ_CST);
             w->mw.thread = w->thread;
             w->mw.handle = w->handle;
             g_mutex_waiters.insert({w->mutex_addr, &w->mw});

@@ -53,6 +53,7 @@ enum Id {
     GpuTimingDraws,  // HWDER_GPU_TIMING_DRAWS
     GpuTrace,  // HWDER_GPU_TRACE
     GuestLibc,  // HWDER_GUEST_LIBC
+    HandleStart,  // HWDER_HANDLE_START
     Hold,  // HWDER_HOLD
     IndirectSync,  // HWDER_INDIRECT_SYNC
     IpcBt,  // HWDER_IPC_BT

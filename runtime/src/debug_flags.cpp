@@ -49,6 +49,7 @@ static const Flag kTable[] = {
     {GpuTimingDraws, "HWDER_GPU_TIMING_DRAWS", "With HWDER_GPU_TIMING: a timestamp around every draw, grouped by vertex+fragment shader (finds the costly draws inside a pass; costs much more).", kPresence},
     {GpuTrace, "HWDER_GPU_TRACE", "GPU command trace; \"2\": raw 3D method stream (first 200000); \"3\": host methods, class binds and submissions.", kString},
     {GuestLibc, "HWDER_GUEST_LIBC", "Run the game's own (translated) memcpy/memmove/memset/bzero/strlen instead of the host C library's.", kPresence},
+    {HandleStart, "HWDER_HANDLE_START", "Test: first kernel handle index (1-32767, default 1), to reach the handle wrap without opening 32767 handles first (about 30000 short-lived game threads, 20-40 minutes of play).", kInt},
     {Hold, "HWDER_HOLD", "On a fatal error keep the window up showing the reason instead of exiting.", kPresence},
     {IndirectSync, "HWDER_INDIRECT_SYNC", "Renderer: before reading a GPFIFO entry that compute shaders wrote (NVN's indirect draw arguments), wait for that GPU work and its copy back to guest memory, as before (default: read what the last finished copy back left, one or two frames old; each wait drained the GPU).", kPresence},
     {IpcBt, "HWDER_IPC_BT", "Log a backtrace for the IPC command named \"<Service>#<command>\" (e.g. IFile#4).", kString},

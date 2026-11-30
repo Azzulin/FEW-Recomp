@@ -552,11 +552,12 @@ static void test_handle_table_wrap() {
     auto temp = std::make_shared<TestObject>();
     CHECK_EQ(t.add(kept), 0x8010u);  // index 1 stays open
     Handle last = 0;
-    for (u32 i = 2; i < (1u << 17); i++) {
+    for (u32 i = 2; i < (1u << 15); i++) {
         last = t.add(temp);
+        CHECK_EQ(last & 0xC0000000u, 0u);  // bit 30 is a guest mutex's "has waiters" flag (issues #2 and #4)
         t.close(last);
     }
-    CHECK_EQ(last, 0xFFFF8010u);       // index 0x1FFFF: the last value that fits in 32 bits
+    CHECK_EQ(last, 0x3FFF8010u);       // index 0x7FFF: the last value with bits 30 and 31 clear
     CHECK_EQ(t.add(temp), 0x10010u);   // wrapped: index 1 is still open, so index 2
     CHECK(t.get(0x8010) == kept);      // the live handle was not replaced
     CHECK_EQ(temp.use_count(), 2);

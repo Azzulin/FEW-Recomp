@@ -141,7 +141,7 @@ public:
 
 private:
     std::map<Handle, ObjectPtr> table_;
-    u32 next_ = 1;
+    u32 next_ = 0;  // index of the next handle; 0 until the first add (HWDER_HANDLE_START)
 };
 extern HandleTable g_handles;
 
