@@ -1,5 +1,18 @@
 # Changelog
 
+## FEW Recomp v0.5.1 (2026-11-29)
+
+- **Fixed the game freezing for good after 20–40 minutes of play** (#2, #4), on Windows and on the Steam Deck. The
+  picture stopped and never came back, wherever you were. It was not shader compilation: the game starts a
+  short-lived thread about every frame, and after about 32,000 of them the numbers the PC version gave those threads
+  started using a bit that the game's locks reserve to mean "someone is waiting". From then on, the game could
+  misread who held a lock, and its threads ended up waiting for each other forever. Thread numbers now stay in the
+  same range as on the Switch.
+- Fixed a rarer way to hit the same kind of freeze: waking a thread that waits for a condition took a lock in two
+  steps instead of one, and another thread releasing that lock in between left it locked with no owner.
+- The first time an effect appears it can still stop the picture for a few seconds while its graphics are prepared;
+  that is a separate issue, being worked on.
+
 ## FEW Recomp v0.5.0 (2026-11-27)
 
 - **FEW Recomp Setup for Windows.** The Windows download now has a setup program: open **FEW Recomp Setup.exe**, pick

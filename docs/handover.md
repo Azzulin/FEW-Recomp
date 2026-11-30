@@ -1,7 +1,94 @@
 # Handover — estado e próximos passos
 
-Atualizado em 2026-11-27. **Próxima sessão: comece por "Começar aqui (2026-11-26)"**, logo abaixo; o trabalho no
-jogo continua em "Retomar aqui (2026-11-16)". Leia antes de qualquer tarefa; atualize ao terminar uma sessão.
+Atualizado em 2026-11-29. **Próxima sessão: comece por "Congelamento das issues #2 e #4"**, logo abaixo; depois,
+"Retomar aqui: issue #4" (travadas de compilação, que continuam valendo). O estado geral (releases, issues,
+pendências) está em "Começar aqui (2026-11-26)"; o trabalho antigo no jogo, em "Retomar aqui (2026-11-16)". Leia
+antes de qualquer tarefa; atualize ao terminar uma sessão.
+
+## Congelamento das issues #2 e #4: corrigido em 2026-11-29 (não publicado)
+
+Novos logs nas issues: #2 (Windows, v0.3.0, congelou aos 39 min e não voltou) e #4 (Deck, v0.5.0, aos 22 min). **Não
+eram shaders.** Nos dois, `stall: no frame` com a GPU ociosa, a `MainThread` esperando o mutex `0x20821e2ba8` (o
+mesmo endereço nos dois), a thread 86 num laço de `svcSleepThread` em `f_10008ae080` (cria uma thread curta, espera
+o "terminou" dela segurando um lock) e a thread mais nova presa num mutex havia 60–100 s. Os dois logs pararam entre
+30.000 e 40.000 threads criadas.
+
+- **Causa 1 (a principal), `handles.cpp`:** handle = `(índice << 15) | 0x10` com índice de 17 bits. Do 32.768º
+  handle em diante o valor tem o **bit 30**, que na palavra de um mutex do guest quer dizer "tem gente esperando".
+  O dono do mutex era lido errado e as threads esperavam umas pelas outras para sempre. No HOS os bits 30–31 são
+  sempre zero. Correção: índice de 15 bits (volta a 1 depois de 32.767, pulando os abertos, como antes). O bug é
+  antigo; antes da correção da #2 o jogo fechava (TLS esgotado) antes de chegar lá.
+- **Causa 2, `kernel.cpp signal_process_wide_key`:** pegava o mutex pelo acordado com leitura e escrita separadas;
+  um unlock do guest no meio deixava `0x40000000` (fila sem dono). Agora é um CAS, como o `UpdateLockAtomic` do HOS.
+- **Provas:** `host_kernel_test` ganhou um estresse de mutex/condvar depois de 40.000 threads: sem nenhuma correção
+  trava; só com a dos handles trava em `0x40000000`; só com o CAS trava; com as duas passa (3 de 3).
+  `runtime_unit_test` confere os bits 30–31 (33.016 checks). No jogo, `HWDER_HANDLE_START=<índice>` (novo, só para
+  teste) começa a numeração perto do limite: com a numeração antiga e `32700`, o jogo congela na tela branca da
+  abertura; com a correção e `32600`, a batalha do prólogo segue (10.000+ threads, 19 relatórios de quadros); rodada
+  normal sem a variável também ok (26).
+- `few.exe` de `Jogar no PC` foi recompilado com a correção (`gerar-few.ps1 -SoBuild` com os caminhos do
+  `%LOCALAPPDATA%\FEW-Recomp\setup.ini`; não há `Game Files` nesta cópia).
+- **Falta:** publicar (o dono decide; uma v0.5.1 só com isso faz sentido) e pedir nova rodada aos usuários da #2 e da
+  #4 depois. As travadas de 4–10 s na primeira vez que um efeito aparece (seção abaixo) continuam: são outra coisa.
+
+Issues novas em 2026-11-28/29, ainda sem resposta nem investigação: **#5** tela cinza por um instante ao recusar
+pular uma cutscene (Fedora); **#6** pedido de resolução interna 1440p/4K (hoje a escala fica em 1×, "Known limits"
+do README); **#7** pedido de DLSS/FSR e geração de quadros. A #3 foi fechada pelo usuário (build de ~1 h no Deck
+com a v0.5.0, `build-linux.log` anexado).
+
+## Retomar aqui: issue #4, congelamentos no Deck (investigado em 2026-11-27)
+
+Issue #4 (Starliger51, o mesmo da #3): *"Steamdeck Freeze game randomly - after like 10-15 minutes"*, Capítulo 2;
+"trava um pouco ao usar o ataque especial no começo" e "congelamentos grandes depois de 10–15 min" ("igual ao
+emulador"). Anexou `build-linux.log` e `hwder.log` (links na issue). O dono respondeu "might be shaders". **A issue
+ainda não recebeu a explicação abaixo**: o dono decide se e quando responder.
+
+**Conclusão: compilação de shader na primeira vez, sobretudo dos shaders de compute dos efeitos.** Não é algo que
+piora com o tempo.
+
+- O `hwder.log` é de uma **primeira sessão** (não tem `vk: loaded pipeline cache`; `prewarm early load: not found`),
+  build de 27/11 com a correção da #2 (linhas `kept`). 1.306 s de jogo, fechado pela janela; Deck (RADV VANGOGH),
+  8 jobs no build. Quadros estáveis do começo ao fim (16,7 ms fora da batalha, 33,3 ms na batalha a 30 fps): sem
+  vazamento nem degradação.
+- Congelamentos grandes = `vk: slow: compute program … took` + `hang: gpu thread: building a compute program`:
+
+  | Quando | Quadro parado | Programas de compute (pipeline creation no RADV) |
+  |---|---|---|
+  | 121–125 s (1ª batalha) | 3.980 ms | `70c32a6feae7f88e` 370 ms, `abbede64c0dec758` 1.181, `a49eaa020c32da6e` 1.201, `13be8c9400da3059` 919, mais 2 de ~50 |
+  | 380–389 s | **9.813 ms** | `01d5672591b7d170` 1.140, `f130d8e125a6acc2` 1.185, **`0580b362e14ea42b` 7.278** |
+
+  Além disso, 54 `graphics pipeline creation` acima de 30 ms (paradas de 100–300 ms). Depois de ~7 min, nenhuma
+  parada acima de 206 ms nesse log; o "depois de 10–15 min" pode ser de outras sessões (o `hwder.log` é sobrescrito
+  a cada execução).
+- **Não é do Deck:** 10 dos 12 programas lentos do Deck também apareceram nas minhas rodadas no Windows (NVIDIA):
+  1–2 s cada com cache frio (`scratchpad` perf `new.log`, 2026-11-27), 40–60 ms com cache. É o **SPIR-V que geramos**
+  para esses shaders que pesa para qualquer driver.
+- **Causa provável no tradutor:** `runtime/src/shader/emit_mem.cpp`, `gmem_candidates()`: quando não acha, no mesmo
+  bloco, a leitura `c[0][desc+4]` que diz em qual buffer um acesso a memória global cai, o acesso testa **todos** os
+  descritores (uma dúzia de instruções cada). O próprio comentário diz que isso "fez os shaders de culling compilarem
+  por segundos". Os de efeito (~12 mil instruções, `docs/few.md`: 389–588 blocos) devem cair muito nesse caso.
+- O programa de compute é criado **na thread da GPU, de forma síncrona** (`gpu/vk/vk_draw.cpp`, ~linha 1259,
+  `hang::Where hw("building a compute program")`): o quadro espera. Usa o `pcache_`, salvo em `pipeline_cache.bin` a
+  cada 600 quadros (`vk_present.cpp`), então a 2ª sessão deve sair do cache. **Compute não entra no
+  `pipeline_warmup.bin` nem no catálogo** (só pipelines gráficos), por isso a lista da v0.5.0 não ajuda aqui.
+- Dado de brinde: o `build-linux.log` dele mostra **139 min** de build no Deck com o código anterior à v0.4.0
+  (8 jobs, `znver2`); pela proporção do ganho, ~45–50 min na v0.4.0+.
+
+**Próximos passos (o dono ainda não escolheu; a recomendação é a ordem abaixo):**
+
+1. **Código menor para esses shaders** (a raiz): rodar a batalha com `HWDER_DUMP_SHADERS=1` (Windows, `tools/run_test.ps1`
+   + `battle_long.txt`) e olhar os programas acima: quantos descritores `gmem` cada um tem e quantos acessos caem em
+   "testar todos". Melhorar a descoberta do buffer (seguir o endereço por mais de um bloco, ou pelo registrador base
+   de onde veio) e medir o tempo de `pipeline creation` antes/depois (NVIDIA cache frio: apagar `pipeline_cache.bin`
+   e o cache do driver; o ideal é medir no RADV). Conferir que a batalha fica igual (capturas, fps).
+2. **Compute no preparo antes de jogar:** gravar os programas de compute no `pipeline_warmup.bin`/catálogo e criá-los
+   na abertura. A tradução do compute usa o `local size`, a memória compartilhada e o código (os candidatos de
+   `gmem` vêm do código, não de dados em execução); conferir se algum desses shaders chama `read_cbuf`/`texture_type`
+   (o `LocalEnv` do catálogo recusa).
+3. Evitar: compilar o compute em segundo plano pulando os despachos (partículas somem e há risco de estado errado
+   nos buffers da simulação).
+4. **Perguntar ao usuário** (quando o dono quiser responder): as travadas se repetem nos mesmos pontos ao jogar de
+   novo, e o `hwder.log` da 2ª sessão começa com `vk: loaded pipeline cache (N KiB)`? Isso confirma o cache no Deck.
 
 ## Começar aqui (2026-11-26)
 
@@ -29,6 +116,7 @@ jogo continua em "Retomar aqui (2026-11-16)". Leia antes de qualquer tarefa; atu
 |---|---|---|
 | #2 crash no menu Camp (Windows) | Corrigido em `5ac2be3` (TLS e handles das threads que terminam; ver "Crash da issue #2"). Em 27/11 comentado que está na v0.3.0, com pedido de teste (mais de 10 min, abrir o Camp) | Esperar o retorno; se fechar de novo, pedir o `hwder.log` |
 | #3 build no Deck demorado / "fail updated" | `6e4941e`; em 27/11 avisado que está na v0.3.0. Também em 27/11: avisado da v0.4.0 (build ~3x mais rápido, janela de progresso) e pedido o tempo do build no Deck; depois, da v0.5.0 (setup do Windows; no Deck, menos travadas na primeira vez). O usuário já compila e abriu a #4 (congela depois de 10–15 min no Deck), ainda sem resposta | Esperar o tempo dele e se a janela abriu; se falhar, o `build-linux.log` |
+| #4 congela no Deck (10–15 min, ataque especial) | Investigado em 27/11 (seção "Retomar aqui: issue #4"): compilação de shaders de compute na 1ª sessão (4 s e 10 s), sem vazamento. Só o "might be shaders" do dono na issue | Dono decide responder; corrigir pelo tradutor (passo 1 da seção) |
 | #1 versão japonesa | **Funciona** (testador, 27/11): os 10 símbolos achados por assinatura (`same code, moved in this build`), jogo em japonês a 60 fps. Relatou engasgos na compilação de shaders na primeira vez ("igual ao emulador") e pediu DualSense. Respondido em 27/11: engasgos diminuem com o cache (`pipeline_*.bin`); DualSense já é suportado pelo SDL3 (giroscópio, vibração), pedido o `hwder.log` se não funcionar | Ver se o DualSense dele funciona; os engasgos de primeira vez são a pendência "Engasgos de compilação" |
 
 ### Pendências, por ordem
