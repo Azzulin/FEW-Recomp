@@ -100,7 +100,7 @@ jobs:
         run: |
           $files = "dist/FEW-Recomp-$env:VERSION-Windows-x64.zip", "dist/FEW-Recomp-$env:VERSION-Linux-x64.tar.gz", "dist/SHA256SUMS"
           # From a tag: that tag. From the Actions page: this commit; GitHub makes the tag when the draft is published.
-          $where = if ($env:GITHUB_EVENT_NAME -eq 'push') { @('--verify-tag') } else { @('--target', $env:GITHUB_SHA) }
+          $where = @(if ($env:GITHUB_EVENT_NAME -eq 'push') { '--verify-tag' } else { '--target', $env:GITHUB_SHA })  # @(): one item stays an array (splatting a string passes its letters)
           gh release create $env:VERSION --draft @where --title "FEW Recomp $env:VERSION" --notes-file dist/notes.md @files
           if ($LASTEXITCODE) { exit 1 }
 
