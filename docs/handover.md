@@ -1,9 +1,155 @@
 # Handover — estado e próximos passos
 
-Atualizado em 2026-11-29. **Próxima sessão: comece por "Congelamento das issues #2 e #4"**, logo abaixo; depois,
-"Retomar aqui: issue #4" (travadas de compilação, que continuam valendo). O estado geral (releases, issues,
-pendências) está em "Começar aqui (2026-11-26)"; o trabalho antigo no jogo, em "Retomar aqui (2026-11-16)". Leia
-antes de qualquer tarefa; atualize ao terminar uma sessão.
+Atualizado em 2026-12-01. **Próxima sessão: comece por "Compute no catálogo"**, logo abaixo: código, gravação e
+testes unitários prontos, teste no PC ok e catálogo versionado atualizado (nada publicado); falta release com o OK
+do dono, teste no Deck e cobertura além do prólogo (ver "Falta"). Depois, "Congelamento das issues #2 e #4" e
+"Retomar aqui: issue #4". O estado geral (releases, issues, pendências) está em "Começar aqui (2026-11-26)"; o
+trabalho antigo no jogo, em "Retomar aqui (2026-11-16)". Leia antes de qualquer tarefa; atualize ao terminar uma
+sessão.
+
+## Compute no catálogo: travadas dos efeitos na primeira vez (2026-11-29, em andamento, nada publicado)
+
+Pedido do dono: "prossiga com o retorno e a ferramenta de shaders". **Retorno das issues (conferido em 29/11 pela
+API pública):** nada novo. Nas #2 e #4, as últimas mensagens são as nossas respostas da v0.5.1; a #1 está parada
+desde 27/11; #5, #6 e #7 continuam sem comentários. A sessão parou a pedido do dono ("documente tudo e guarde"), no
+meio do teste do uso (passo 1 de "Falta", abaixo).
+
+### Retomada de 2026-12-01
+
+- **Os arquivos do jogo mudaram de lugar** na máquina do dono, e o `hwder_settings.ini` do `Jogar no PC` e o
+  `%LOCALAPPDATA%\FEW-Recomp\setup.ini` apontavam para a pasta antiga. Achar os NSPs pelo nome com o title ID
+  (`*0100F15003E64*.nsp`) e passar os caminhos ao `gerar-few.ps1 -SoBuild` (`-BaseNsp`, `-UpdateNsp`, `-Keys`,
+  `-DlcDir`), o que também regrava o `Jogar no PC\hwder_settings.ini`. **Armadilha:** uma cópia num OneDrive só na
+  nuvem (arquivos sob demanda; atributo `0x400000`) faz o jogo levar minutos para abrir a base, e o teste de 330 s
+  não passou da abertura. Use uma cópia local.
+- O candidato refeito com o `catalog.py` novo deu os mesmos bytes.
+- As duas mudanças de log que estavam "sem compilar" já estavam no build de 29/11 (o Ninja só recompilou o
+  `version.cpp`).
+- **Passo 2 feito.** `valid_compute` agora recusa `exefs/<módulo desconhecido>` (antes passava como arquivo da RomFS
+  com esse nome); o `catalog.py` faz a mesma recusa e confere deslocamento, tamanho e SHA-256 do compute ao ler.
+  No `runtime/tests/pipeline_catalog_test.cpp`: schema 3 dá `Incompatible`; schema 1 marcado como 2 dá `Invalid`; ida
+  e volta de um catálogo com compute (código sintético de 16 bytes); recusas (módulo, tamanho, deslocamento, SHA
+  zerado, workgroup, memória compartilhada, mais de 512 programas); preparo (chave igual à do despacho ao vivo, SPIR-V
+  igual, bytes trocados ou maiores, leitor que falha ou lança, fingerprint, workgroup diferente). Passam as 353
+  verificações, e o `pipeline_warmup_cache_test` também (443). O `tools/tests/test_pipeline_catalog.py` ganhou 4
+  casos; os 36 testes Python do `ci.yml` passam com o Python do sistema (o do toolchain é embutido e não acha o
+  pacote `tools`). Testes C++ com o CMake, o Ninja e o clang do toolchain privado: `cmake -S . -B build/synth -G Ninja
+  -DHWDER_SYNTHETIC_TESTS_ONLY=ON -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++` e `cmake --build
+  build/synth --target pipeline_catalog_test pipeline_warmup_cache_test`.
+- `Jogar no PC/few.exe` recompilado com a validação nova.
+
+### O que a medição mostrou (o passo 1 da seção da #4 foi descartado)
+
+- Batalha longa com `HWDER_DUMP_SHADERS=1` e os caches privados apagados: 15 programas de compute. Os 4 lentos do
+  Deck que aparecem no prólogo: `70c32a6feae7f88e`, `abbede64c0dec758`, `a49eaa020c32da6e` e `13be8c9400da3059`. No
+  jogo levaram só 55–94 ms, porque **o cache em disco do driver da NVIDIA já os tinha** (apagar o `pipeline_cache.bin`
+  não basta para medir a frio no PC).
+- **Medidor a frio no Windows:** `tools/shadertest/radv_stats.cpp` ganhou `SHADERTEST_NONCE=<n>` (muda a palavra
+  "generator" do SPIR-V; o driver vê outro shader e compila do zero). Compilado como `build/shadertest/vk_stats.exe`
+  (comandos abaixo). NVIDIA RTX 3050 Laptop: **1,5–2,9 s por programa a frio** (1,0–1,9 s numa segunda leva; o número
+  varia), 2–3 ms com cache. Os 7,3 s do `0580b362e14ea42b` no Deck não deu para medir: esse programa não aparece no
+  prólogo, e o RADV sem Deck precisa do drm-shim (o fonte do Mesa em `/root/mesa` do WSL sumiu).
+- **A hipótese do `gmem_candidates()` estava errada.** Três dos quatro programas lentos têm um único buffer de memória
+  global, então nunca testam todos os descritores. O `a49eaa02` tem 150 acessos: 91 resolvidos, 10 sem quem escreva o
+  registrador no bloco, 49 com outra instrução escrevendo (contagem temporária, já desfeita).
+- **O SPIR-V não está inchado.** São 138 mil a 284 mil palavras para cerca de 12 mil instruções Maxwell (o
+  `abbede64` tem 1.451 `TLDS`, isto é, o programa é grande de verdade). O `spirv-opt -O` corta o tamanho pela metade
+  e só ganha 10–20% no tempo de compilação da NVIDIA. Mexer no tradutor rende pouco aqui.
+- **Os shaders de compute dos efeitos estão no executável `main` do update** (`.rodata`), não na RomFS. Dos 15, 12
+  estão no `main` (todos os grandes). Os outros 3 são pequenos e ficam na RomFS: `9a32a82d63939833` e
+  `ead6375eae340ea8` no `nx/shader/CLC.spkg`, `d17e7155f43e7e87` no `nx/posteffect/RadialBlur.kps3`. Por isso o
+  indexador do catálogo nunca os achava (e programas de compute não têm SPH, que é o que o indexador procura).
+
+### O que foi implementado (no código local; compilado, **sem teste do uso**)
+
+- **Formato do catálogo, schema 2** (`runtime/src/gpu/vk/pipeline_catalog.h/.cpp`): lista `compute` de
+  `ComputeProgram` {chave gravada (informativa), `expected_translation`, `Locator` com `resource = "exefs/<módulo>"`,
+  deslocamento na imagem em memória do módulo, tamanho do código até o branch final, SHA-256, `local[3]`,
+  `shared_memory`}. Um catálogo sem compute continua sendo escrito como schema 1, byte a byte igual. O decode aceita
+  1 e 2. A época (`catalog_build`) **não mudou**: o catálogo publicado continua valendo e pode ser somado às
+  gravações novas.
+- `catalog::prepare_compute()`: lê os bytes, confere tamanho e SHA-256, traduz com um `ComputeEnv` (recusa se o
+  tradutor pedir constant buffer ou textura), confere `compute_fingerprint()` (o `warmup::fingerprint` do programa) e
+  calcula a chave **a partir dos bytes**, com o mesmo `compute_key()` dos despachos ao vivo.
+- `compute_key()` (novo, `vk_renderer.h`): `hash_bytes(lsize, hash_program ^ smem)`, usado pelo `vk_draw.cpp` e pelo
+  preparo.
+- `hw_nso_image(nome, imagem)` (novo, `runtime/src/nso_image.h`, implementado no `core.cpp`): monta a imagem em
+  memória de um módulo do ExeFS como o carregador faz (segmentos descomprimidos nos seus deslocamentos). Funciona
+  antes de os módulos serem carregados; `g_exefs_dir` guarda a pasta para o modo sem NSP.
+- `VkRenderer::create_compute_pipeline()` (tirado do `vk_draw.cpp`, agora compartilhado). **Correção de passagem:**
+  ele zera o `pcache_saved_`, porque o `save_pipeline_cache` só via pipelines **gráficos** novos. Uma sessão que só
+  ganhava pipelines de compute não os gravava no `pipeline_cache.bin`, e a 2ª sessão podia compilar tudo de novo.
+- **Gravação** (`record_catalog_compute`, chamada no `vk_draw.cpp` depois de criar um compute ao vivo): procura o
+  código nas imagens dos módulos já carregados (`hw_modules[]`, `readable_size`, Boyer-Moore nos primeiros 256 bytes
+  e conferência completa) e guarda só módulo, deslocamento, tamanho e SHA-256. Fora do ExeFS: `catalog: compute
+  program … is not in the game's executable modules; not recorded`.
+- **Preparo** (`prepare_catalog_compute` em `prepare_pipeline_catalog`): roda **depois** do `wait_catalog()` dos
+  gráficos (uma thread criando pipelines por vez), também no ramo "no resolvable recipes". Telas "Preparing the
+  effect programs of your game..." e "Compiling the effect programs of your game...". `adopt_compute_programs` cria
+  módulo e pipeline e põe no `compute_`; se falhar, o despacho ao vivo tenta de novo. Log: `catalog: N of M compute
+  programs ready before the game starts (… ms, slowest … ms)`.
+- `get_shader` deixou de tentar localizar compute como estágio gráfico (era o aviso inútil "stage … unresolved" para
+  cada compute), e a linha do export passou a contar os programas de compute. **Essas duas mudanças de log ainda não
+  foram compiladas:** o comando que recompilava foi interrompido.
+- `tools/pipeline_catalog/catalog.py`: lê e escreve os schemas 1 e 2, soma os programas de compute (sem repetir) e
+  o `info` lista "N compute programs from exefs/main". Conferido: o catálogo publicado (schema 1) e a gravação nova
+  (schema 2) dão os mesmos bytes depois de lidos e regravados.
+
+**Gravação de teste (feita, ok):** `run_test.ps1 -Seconds 330 -Script tools\input\battle_long.txt -Fresh -Env
+"HWDER_PIPELINE_CATALOG_RECORD=battle_long"`: 12 programas de compute gravados em `exefs/main` (por exemplo,
+`70c32a6f` em `+0xdbdef4`, `abbede64` em `+0x1068dec`, `a49eaa02` em `+0x10b388c`, `13be8c94` em `+0x103afdc`), mais
+112 programas e 181 pipelines gráficos. O jogo rodou os 330 s sem erro. **Cópia salva em
+`build/catalog-battle_long-compute.bin`** (o `build/run/pipeline_catalog.bin` é sobrescrito a cada gravação).
+
+### Estado dos arquivos fora do código
+
+- `Jogar no PC/few.exe` é o build novo (gravação + preparo de compute, sem as duas mudanças de log). O catálogo
+  publicado ainda não tem compute, então o preparo de compute não roda lá: na prática é a v0.5.1 mais a correção do
+  `pcache_saved_`. **Backup do anterior em `build/few.exe.v051-backup`** (para voltar: copiar por cima).
+- `tools/pipeline_catalog/few-us-1.5.0.bin` **não foi alterado**.
+- `build/shadertest/`: `shadertest.exe`, `vk_stats.exe`, `libvulkan-1.a`/`vulkan-1.def` (biblioteca de importação
+  gerada), os `.spv` dos 4 programas (original, `.ssa`, `.opt`), `emit_mem.orig.cpp` (cópia de antes da contagem
+  temporária, igual ao atual), `find_cs.py`/`find_cs2.py` (busca do código de compute na RomFS da base; Python do
+  toolchain com `cryptography`) e `opt.sh` (o `spirv-opt` no WSL).
+- Comandos das ferramentas (clang do toolchain privado:
+  `%LOCALAPPDATA%\HWDER\managed-tools\f2347b4ad99b25f4c26a319f\output\llvm\llvm-mingw-20260908-ucrt-x86_64\bin`; o
+  `build.py` do shadertest pede `clang-cl`, que não existe nesta máquina):
+  - `clang++ -std=c++20 -O2 -w -DNOMINMAX -Iruntime/include -Iruntime/src -Ithird_party/spirv-headers/include
+    tools/shadertest/shadertest.cpp runtime/src/shader/*.cpp runtime/src/debug_flags.cpp -static -o
+    build/shadertest/shadertest.exe`
+  - Biblioteca de importação: `llvm-readobj --coff-exports C:\Windows\System32\vulkan-1.dll` → `.def` →
+    `x86_64-w64-mingw32-dlltool -d vulkan-1.def -l libvulkan-1.a`; depois `clang++ -std=c++20 -O1 -w
+    -Ithird_party/vulkan-headers/include tools/shadertest/radv_stats.cpp -Lbuild/shadertest -lvulkan-1 -static -o
+    build/shadertest/vk_stats.exe`.
+  - Uso: `shadertest one shader_<k>.cs.bin out.spv 64 1 1 <smem>` (local e smem do `.cbufs.txt`);
+    `SHADERTEST_NONCE=<número novo> vk_stats a.spv b.spv` (repetir o mesmo número mede com cache).
+
+### Falta (em ordem; passos 1, 2, 3 e a parte local do 5 feitos em 01/12)
+
+Feito em 01/12: **teste do uso no PC ok.** Com caches apagados e o candidato: `compute translation: 12 resolved`,
+`12 of 12 compute programs ready (171 ms)`, só os 3 `shader_*.cs.bin` da RomFS traduzidos no jogo, nenhum quadro
+lento na batalha (o único, 504 ms, é a carga da entrada), ~56 fps de média, capturas `build\shots\cprep_200/300.png`
+com os efeitos normais. **A frio** (cache da NVIDIA numa pasta vazia com `__GL_SHADER_DISK_CACHE_PATH=<pasta>`, sem
+apagar o cache real): 5,0 s para os 12 (o mais lento 1,4 s), contra 6,7 s dos 215 gráficos. Segunda abertura com outro
+cache vazio da NVIDIA e o `pipeline_cache.bin`: 157 ms, o que confirma a correção do `pcache_saved_`. No Deck, pelos
+tempos do RADV no log da #4 (0,4–1,2 s cada), devem ser uns 5–8 s a mais só na primeira abertura: **paralelizar não
+compensa** por enquanto. Depois: `tools/pipeline_catalog/few-us-1.5.0.bin` = o candidato (schema 2, 12 compute,
+conferido pelo `catalog.py check`; também copiado para `Jogar no PC`), `docs/pipeline-cache.md`,
+`docs/estudo-shaders.md`, `## Unreleased` no `CHANGELOG.md` e a exceção do `AGENTS.md` dizendo "arquivo da RomFS ou
+módulo do ExeFS".
+
+1. **Release v0.5.2 (pedida pelo dono em 01/12):** commit na `main` e tag `v0.5.2`; o workflow Release cria o
+   rascunho. Falta o dono conferir e publicar o rascunho e, **só depois de publicado**, a resposta na #4 sobre as
+   paradas de primeira vez dos efeitos do prólogo, pedindo teste no Deck: o preparo, o tempo da abertura e a ausência
+   das paradas de 4 s na primeira batalha. Depois, `## Unreleased` de volta no CHANGELOG.
+2. **Cobertura:** os programas lentos do log do Deck que não aparecem no prólogo (`0580b362e14ea42b` 7,3 s,
+   `f130d8e125a6acc2`, `01d5672591b7d170`, do capítulo 2) precisam de gravações mais adiante no jogo, somadas com o
+   `catalog.py merge`. Os roteiros de `tools/input` não passam do prólogo: o caminho é o dono jogar com
+   `HWDER_PIPELINE_CATALOG_RECORD=<escopo>` e guardar o `pipeline_catalog.bin` (só metadados). O workgroup e a
+   memória compartilhada vêm do QMD em execução, então não dá para catalogar o `main` inteiro sem jogar.
+3. Problema antigo visto de passagem, não corrigido: o `get_shader` guarda o compute só pela chave do código, sem o
+   workgroup nem a memória compartilhada. O mesmo código despachado com outro tamanho de workgroup reaproveitaria o
+   SPIR-V do primeiro. A gravação não sofre com isso (o preparo recusaria por fingerprint diferente).
 
 ## Congelamento das issues #2 e #4: corrigido e publicado na v0.5.1 (2026-11-29)
 
@@ -81,6 +227,9 @@ piora com o tempo.
   `pipeline_warmup.bin` nem no catálogo** (só pipelines gráficos), por isso a lista da v0.5.0 não ajuda aqui.
 - Dado de brinde: o `build-linux.log` dele mostra **139 min** de build no Deck com o código anterior à v0.4.0
   (8 jobs, `znver2`); pela proporção do ganho, ~45–50 min na v0.4.0+.
+
+**Atualização de 2026-11-29:** o passo 1 abaixo foi medido e descartado (o SPIR-V não está inchado e o `gmem` não é
+a causa), e o passo 2 está implementado, faltando o teste. Ver "Compute no catálogo", no topo.
 
 **Próximos passos (o dono ainda não escolheu; a recomendação é a ordem abaixo):**
 

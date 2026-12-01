@@ -66,6 +66,24 @@ struct Env:shader::Environment {
     shader::TextureType texture_type(u32)override{return shader::TextureType::Tex2D;}
     u32 texture_bound_buffer()override{return 2;}
 };
+// Synthetic compute code: no program header, a scheduling word and the final branch.
+static std::vector<u8> compute_code() {
+    std::vector<u8> b(16);u64 end=0xe2400fffff87000full;std::memcpy(b.data()+8,&end,8);return b;
+}
+struct CsEnv:shader::Environment {
+    std::vector<u8> b;u32 l[3];u32 smem;
+    CsEnv(const u32 local[3],u32 s):b(compute_code()),l{local[0],local[1],local[2]},smem(s){}
+    u64 read_instruction(u32 a)override{u64 w=0;if(a+8ull<=b.size())std::memcpy(&w,b.data()+a,8);return w;}
+    const u8* sph()override{return nullptr;}
+    u32 read_cbuf(u32,u32)override{return 0;}
+    shader::TextureType texture_type(u32)override{return shader::TextureType::Tex2D;}
+    u32 texture_bound_buffer()override{return 2;}
+    u32 local_size(int axis)override{return l[axis];}
+    u32 shared_memory_size()override{return smem;}
+};
+static u64 test_compute_key(shader::Environment& env,const u32 local[3],u32 smem) {
+    return shader::hash_program(env,shader::Stage::Compute)^(u64(local[0])<<40)^(u64(local[1])<<20)^local[2]^(u64(smem)<<48);
+}
 static void reseal(std::vector<u8>& bytes){auto h=catalog::digest(bytes.data(),bytes.size()-32);std::copy(h.begin(),h.end(),bytes.end()-32);}
 static FILE* create_resource(const std::filesystem::path& path) {
 #ifdef _WIN32
@@ -103,7 +121,10 @@ int main() {
     for(size_t n=0;n<bytes.size();n+=11){auto b=bytes;b.resize(n);CHECK(catalog::decode(b,37,65536,round)==catalog::Status::Invalid);}
     for(size_t i=0;i<bytes.size();i+=13){auto b=bytes;b[i]^=1;CHECK(catalog::decode(b,37,65536,round)==catalog::Status::Invalid);}
     auto trailing=bytes;trailing.push_back(0);CHECK(catalog::decode(trailing,37,65536,round)==catalog::Status::Invalid);
-    auto schema=bytes;schema[8]=2;reseal(schema);CHECK(catalog::decode(schema,37,65536,round)==catalog::Status::Incompatible);
+    CHECK(bytes[8]==1);  // no compute program: schema 1, the same bytes as before compute programs existed
+    auto schema=bytes;schema[8]=3;reseal(schema);CHECK(catalog::decode(schema,37,65536,round)==catalog::Status::Incompatible);
+    // Schema 1 bytes relabelled as schema 2 lack the compute count.
+    schema=bytes;schema[8]=2;reseal(schema);CHECK(catalog::decode(schema,37,65536,round)==catalog::Status::Invalid);
     auto count=bytes;size_t count_offset=36+cat.scope.size();
     for(size_t i=0;i<4;i++)count[count_offset+i]=255;
     reseal(count);CHECK(catalog::decode(count,37,65536,round)==catalog::Status::Invalid);
@@ -132,6 +153,68 @@ int main() {
     auto changed=catalog::prepare(cat,[](const catalog::Locator& l,std::vector<u8>& b){b=source(l.offset==128?1:5);b[4]^=1;return true;},{});
     CHECK(changed.programs.empty());
     invalid=cat;invalid.programs[0].expected_translation^=1;CHECK(catalog::prepare(invalid,read,{}).pipelines.empty());
+    {
+        // Compute programs (schema 2): code in an executable module, identified by offset, size and SHA-256.
+        const auto code=compute_code();
+        catalog::ComputeProgram cp;cp.key=0x42;cp.source.resource="exefs/main";cp.source.offset=0x1000;
+        cp.source.size=u32(code.size());cp.source.sha256=catalog::digest(code.data(),code.size());
+        cp.local[0]=64;cp.shared_memory=0x400;
+        CsEnv env(cp.local,cp.shared_memory);
+        const auto translated_cs=shader::translate(env,shader::Stage::Compute,shader::Options{});
+        CHECK(!translated_cs.spirv.empty());cp.expected_translation=catalog::compute_fingerprint(translated_cs);
+        const u64 live_key=test_compute_key(env,cp.local,cp.shared_memory);
+        auto with=cat;with.compute.push_back(cp);
+        std::vector<u8> cbytes;CHECK(catalog::encode(with,cbytes)==catalog::Status::Ok);
+        CHECK(cbytes[8]==2);CHECK(std::search(cbytes.begin(),cbytes.end(),code.begin()+8,code.end())==cbytes.end());
+        catalog::Catalog cround;CHECK(catalog::decode(cbytes,37,65536,cround)==catalog::Status::Ok);
+        CHECK(cround.compute.size()==1);const auto& rc=cround.compute[0];
+        CHECK(rc.key==cp.key && rc.expected_translation==cp.expected_translation && rc.source.resource=="exefs/main" &&
+              rc.source.offset==0x1000 && rc.source.size==16 && rc.source.sha256==cp.source.sha256 &&
+              rc.local[0]==64 && rc.local[1]==1 && rc.local[2]==1 && rc.shared_memory==0x400);
+        CHECK(cround.programs.size()==1 && cround.pipelines.size()==1);
+        std::vector<u8> cagain;CHECK(catalog::encode(cround,cagain)==catalog::Status::Ok);CHECK(cagain==cbytes);
+        for(size_t n=bytes.size()-32;n<cbytes.size();n+=5){auto b=cbytes;b.resize(n);CHECK(catalog::decode(b,37,65536,cround)==catalog::Status::Invalid);}
+        auto ccount=cbytes;for(size_t i=0;i<4;i++)ccount[bytes.size()-32+i]=255;
+        reseal(ccount);CHECK(catalog::decode(ccount,37,65536,cround)==catalog::Status::Invalid);
+        // A compute program of an unknown module, a bad size, workgroup or shared memory is never written.
+        auto refused=[&](auto change){auto c=with;change(c.compute[0]);std::vector<u8> out;return catalog::encode(c,out)==catalog::Status::Invalid;};
+        CHECK(refused([](auto& p){p.source.resource="exefs/unknown";}));
+        CHECK(refused([](auto& p){p.source.resource="exefs/";}));
+        CHECK(refused([](auto& p){p.source.resource="../main";}));
+        CHECK(refused([](auto& p){p.source.size=12;}));
+        CHECK(refused([](auto& p){p.source.size=0;}));
+        CHECK(refused([](auto& p){p.source.size=catalog::kMaxSourceBytes+8;}));
+        CHECK(refused([](auto& p){p.source.offset=~0ull;}));
+        CHECK(refused([](auto& p){p.source.sha256={};}));
+        CHECK(refused([](auto& p){p.local[0]=0;}));
+        CHECK(refused([](auto& p){p.local[2]=1025;}));
+        CHECK(refused([](auto& p){p.local[0]=64;p.local[1]=32;}));
+        CHECK(refused([](auto& p){p.shared_memory=0x40001;}));
+        CHECK(!refused([](auto& p){p.source.resource="exefs/subsdk0";}));
+        CHECK(!refused([](auto& p){p.source.resource="nx/shader/CLC.spkg";}));  // small ones stay in the RomFS
+        auto too_many=with;too_many.compute.resize(catalog::kMaxComputePrograms+1,cp);
+        CHECK(catalog::encode(too_many,cbytes)==catalog::Status::Invalid);
+        // Preparation reads the exact locator, checks the bytes and keys them as a live launch would.
+        auto read_cs=[&](const catalog::Locator& l,std::vector<u8>& out){
+            if(l.resource!="exefs/main" || l.offset!=0x1000 || l.size!=16)return false;out=code;return true;};
+        catalog::Progress cs_progress;
+        auto ready=catalog::prepare_compute(with,read_cs,test_compute_key,[&](const catalog::Progress& p){cs_progress=p;});
+        CHECK(ready.size()==1 && cs_progress.total==1 && cs_progress.resolved==1 && !cs_progress.unresolved);
+        CHECK(ready[0].key==live_key);CHECK(ready[0].program.spirv==translated_cs.spirv);
+        CHECK(ready[0].shader_key==(shader::hash_program(env,shader::Stage::Compute)^(u64(shader::Stage::Compute)<<56)));
+        CHECK(catalog::prepare_compute(with,[](const catalog::Locator&,std::vector<u8>&){return false;},test_compute_key,
+              [&](const catalog::Progress& p){cs_progress=p;}).empty());
+        CHECK(cs_progress.unresolved==1);
+        auto changed_code=[&](const catalog::Locator&,std::vector<u8>& out){out=code;out[0]^=1;return true;};
+        CHECK(catalog::prepare_compute(with,changed_code,test_compute_key,{}).empty());
+        auto longer=[&](const catalog::Locator&,std::vector<u8>& out){out=code;out.resize(24);return true;};
+        CHECK(catalog::prepare_compute(with,longer,test_compute_key,{}).empty());
+        auto throwing=[](const catalog::Locator&,std::vector<u8>&)->bool {throw std::runtime_error("unavailable module");};
+        CHECK(catalog::prepare_compute(with,throwing,test_compute_key,{}).empty());
+        auto other=with;other.compute[0].expected_translation^=1;CHECK(catalog::prepare_compute(other,read_cs,test_compute_key,{}).empty());
+        // The workgroup size is part of the translation: a catalog entry with another one is refused, not reused.
+        other=with;other.compute[0].local[0]=32;CHECK(catalog::prepare_compute(other,read_cs,test_compute_key,{}).empty());
+    }
     auto short_source=source(1);short_source.resize(0x58);u32 size=0;catalog::Digest hash{};
     CHECK(!catalog::source_identity(short_source.data(),short_source.size(),1,size,hash));
     auto good=source(1);CHECK(!catalog::source_identity(good.data(),good.size(),5,size,hash));

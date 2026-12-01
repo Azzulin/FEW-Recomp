@@ -267,6 +267,12 @@ public:
     }
 };
 
+// The key of a compute program: the whole code, the workgroup size and the shared memory size (what its translation
+// depends on). Live launches and the catalog's preparation compute it the same way.
+inline u64 compute_key(shader::Environment& env, const u32 lsize[3], u32 smem) {
+    return hash_bytes(lsize, 3 * sizeof(u32), shader::hash_program(env, shader::Stage::Compute) ^ smem);
+}
+
 inline shader::AttributeType format_numeric_type(VkFormat f) {
     switch (f) {
     case VK_FORMAT_R8_UINT: case VK_FORMAT_R8G8_UINT: case VK_FORMAT_R8G8B8A8_UINT: case VK_FORMAT_R16_UINT:
@@ -443,6 +449,9 @@ public:
 
     void start_prewarm(warmup::Cache&& cache, u64 load_ms);
     void wait_catalog();
+    // Compute programs translated from the catalog: their pipelines are created now (startup, before the game runs and
+    // after the graphics prewarm finished), so the battle effects do not stop a frame for seconds the first time.
+    void adopt_compute_programs(std::vector<catalog::PreparedCompute>&& prepared);
 
     // -------------------------------------------------------------- Renderer interface
     void bind_const_buffer(u32 stage, u32 slot, u64 va, u32 size, bool valid) override {
@@ -991,6 +1000,8 @@ private:
         VkPipeline pipe = VK_NULL_HANDLE;
     };
     std::unordered_map<u64, ComputeProgram*> compute_;
+    bool create_compute_pipeline(ComputeProgram* cp);  // layout, pipeline layout and pipeline for cp->sh
+    void record_catalog_compute(GuestEnv& env, const ShaderEntry* sh);
     // Program key by code address and launch shape. Hashing the whole program per launch (up to ~100 KB, byte by
     // byte) dominated battles with ~800 launches per frame; like graphics programs, the code at an address is
     // re-hashed once per frame.

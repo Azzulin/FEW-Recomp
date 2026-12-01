@@ -29,9 +29,17 @@ def pipeline_key(program_key, state):
     return struct.pack("<Q", program_key) + struct.pack("<I", state) + bytes(4 * (catalog.KEY_WORDS - 3))
 
 
-def make(scope, programs, pipelines, build=0x1234):
+def compute(key, offset, resource="exefs/main", size=0x80, local=(64, 1, 1), shared=0x400):
+    name = resource.encode()
+    raw = (struct.pack("<QQ", key, key ^ 0xFFFF) + struct.pack("<I", len(name)) + name +
+           struct.pack("<QI", offset, size) + hashlib.sha256(name + struct.pack("<Q", offset)).digest() +
+           struct.pack("<4I", *local, shared))
+    return {"key": key, "raw": raw, "resource": resource}
+
+
+def make(scope, programs, pipelines, build=0x1234, computes=()):
     return {"build": build, "title": TITLE, "version": 327680, "scope": scope, "programs": programs,
-            "pipelines": pipelines}
+            "pipelines": pipelines, "compute": list(computes)}
 
 
 class CatalogTest(unittest.TestCase):
@@ -69,6 +77,38 @@ class CatalogTest(unittest.TestCase):
         programs = [program(k, "nx/shader/SM.spkg", k) for k in range(catalog.MAX_PROGRAMS + 1)]
         with self.assertRaises(catalog.CatalogError):
             catalog.encode(make("a", programs, []))
+
+    def test_without_compute_stays_schema_1(self):
+        data = catalog.encode(make("a", [program(1, "nx/shader/SM.spkg", 0)], []))
+        self.assertEqual(struct.unpack_from("<I", data, 8)[0], 1)
+        self.assertEqual(catalog.parse(data)["compute"], [])
+
+    def test_compute_roundtrip_is_schema_2(self):
+        cat = make("battle", [program(1, "nx/shader/SM.spkg", 0)], [(0, pipeline_key(1, 1))],
+                   computes=[compute(0xC1, 0xdbdef4), compute(0xC2, 0x40, "nx/shader/CLC.spkg")])
+        data = catalog.encode(cat)
+        self.assertEqual(struct.unpack_from("<I", data, 8)[0], 2)
+        back = catalog.parse(data)
+        self.assertEqual([(c["key"], c["resource"]) for c in back["compute"]],
+                         [(0xC1, "exefs/main"), (0xC2, "nx/shader/CLC.spkg")])
+        self.assertEqual(catalog.encode(back), data)
+
+    def test_merge_adds_compute_once(self):
+        p = program(1, "nx/shader/SM.spkg", 0)
+        one = make("prologue", [p], [])  # schema 1, as the catalog published before compute programs
+        two = make("battle", [p], [], computes=[compute(0xC1, 0x100), compute(0xC2, 0x200)])
+        three = make("chapter2", [p], [], computes=[compute(0xC2, 0x200), compute(0xC3, 0x300)])
+        merged = catalog.parse(catalog.encode(catalog.merge([one, two, three])))
+        self.assertEqual([c["key"] for c in merged["compute"]], [0xC1, 0xC2, 0xC3])
+        self.assertEqual(len(merged["programs"]), 1)
+
+    def test_bad_compute_is_refused(self):
+        for bad in (compute(1, 0, "exefs/unknown"), compute(1, 0, size=12), compute(1, 0, size=0),
+                    compute(1, 0, local=(0, 1, 1)), compute(1, 0, local=(64, 32, 1)), compute(1, 0, shared=0x40001),
+                    compute(1, 0x40000001)):
+            with self.subTest(raw=bad["raw"].hex()):
+                with self.assertRaises(catalog.CatalogError):
+                    catalog.parse(catalog.encode(make("a", [], [], computes=[bad])))
 
     def test_shipped_catalog_is_valid_when_present(self):
         if catalog.CATALOG.is_file():

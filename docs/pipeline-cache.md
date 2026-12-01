@@ -24,6 +24,17 @@ caminho de sempre (compilado na hora e guardado no `pipeline_warmup.bin`). Estud
   pasta (sem um catálogo lá, para não importar). Some as rodadas com
   `python tools/pipeline_catalog/catalog.py merge tools/pipeline_catalog/few-us-1.5.0.bin <atual> <novas>...` e veja o
   conteúdo com `... catalog.py info <arquivo>`. Limites do formato: 512 programas e 8.192 pipelines.
+- **Programas de compute (schema 2, 2026-12-01):** os efeitos da batalha usam programas de compute grandes (~12 mil
+  instruções Maxwell; 0,4–1,4 s cada num driver frio, NVIDIA ou RADV), e eles **ficam no executável `main` do update**
+  (`.rodata`), não na RomFS. O catálogo guarda para cada um `exefs/<módulo>`, o deslocamento na imagem em memória do
+  módulo (segmentos nos seus deslocamentos de carga, `hw_nso_image()`), o tamanho até o desvio final, o SHA-256, o
+  workgroup e a memória compartilhada (que vêm do QMD do despacho, por isso só gravando dá para saber). Na abertura,
+  depois dos gráficos: lê, confere, traduz, confere o `expected_translation`, calcula a chave a partir dos bytes
+  (`compute_key()`, a mesma dos despachos) e cria os pipelines ("Compiling the effect programs of your game...").
+  Um catálogo sem compute continua schema 1, byte a byte igual. A gravação acha o código nos módulos carregados; o
+  que não estiver no ExeFS não é gravado (os 3 compute pequenos da RomFS compilam rápido). O `catalog.py merge` soma
+  os compute sem repetir. Medido no PC (RTX 3050 Laptop, batalha longa): 12 de 12 prontos; a frio (cache do driver
+  numa pasta vazia, `__GL_SHADER_DISK_CACHE_PATH`) 5,0 s para os 12, com o `pipeline_cache.bin` 0,16 s.
 - **Lacuna conhecida:** alguns shaders da batalha do prólogo ainda não estão em nenhum desses arquivos (`stage …
   unresolved in supported local resources` no log da gravação): devem estar em arquivos maiores que 32 MB ou
   comprimidos. Esses continuam compilando na primeira vez.

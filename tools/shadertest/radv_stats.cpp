@@ -41,6 +41,9 @@ static std::vector<uint32_t> read_spv(const char* path) {
     std::vector<uint32_t> w(size_t(n) / 4);
     fread(w.data(), 4, w.size(), f);
     fclose(f);
+    // SHADERTEST_NONCE=<n>: stamp the generator word so the driver's own disk cache (NVIDIA keeps one even without
+    // a VkPipelineCache) misses, and the time is a cold compile. The word is informational; the code is unchanged.
+    if (const char* nonce = getenv("SHADERTEST_NONCE"); nonce && w.size() > 2) w[2] = uint32_t(strtoul(nonce, nullptr, 0));
     return w;
 }
 

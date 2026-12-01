@@ -3,7 +3,9 @@
 battle. A catalog holds, for each shader program the game used, where its code is in the game's own files (RomFS file
 name, offset, size, SHA-256) and the pipeline states it was drawn with. No shader code, no game bytes: the game reads
 the code from the player's own copy, checks the SHA-256 and translates it again (runtime/src/gpu/vk/pipeline_catalog.*,
-docs/pipeline-cache.md). Format "HWDCAT01" schema 1, written by the runtime; this module reads, merges and writes it.
+docs/pipeline-cache.md). Format "HWDCAT01", written by the runtime; this module reads, merges and writes it. Schema 2
+adds the compute programs (the battle effects), whose code is in the game's main executable ("exefs/main", offset in
+its memory image); a catalog without them is still schema 1.
 
     python tools/pipeline_catalog/catalog.py info  <catalog>...
     python tools/pipeline_catalog/catalog.py merge <out> <catalog>...   union of recordings (same build ABI and game)
@@ -21,12 +23,14 @@ import sys
 
 CATALOG = Path(__file__).resolve().parent / "few-us-1.5.0.bin"  # the one the builds ship (US update 1.5.0)
 MAGIC = b"HWDCAT01"
-SCHEMA = 1
+SCHEMAS = (1, 2)
 STAGES = 5
 KEY_WORDS = 229            # warmup::key_words: the program key (2 words) and the fixed pipeline state
 MAX_PROGRAMS = 512         # warmup::kMaxPrograms
 MAX_PIPELINES = 8192       # warmup::kMaxPipelines
+MAX_COMPUTE = 512          # catalog::kMaxComputePrograms
 MAX_SCOPE = 128
+EXEFS_MODULES = ("rtld", "main", "subsdk0", "subsdk1", "subsdk2", "subsdk3", "sdk")  # catalog::exefs_module
 
 
 class CatalogError(ValueError):
@@ -74,16 +78,36 @@ def _stage(r):
     return r.data[start:r.pos], resource
 
 
+def _compute(r):
+    """One compute program, returned as its raw bytes (identity) and its resource name."""
+    start = r.pos
+    r.take(8 + 8)                          # key, expected translation
+    resource = r.string(256)
+    if resource.startswith("exefs/") and resource[6:] not in EXEFS_MODULES:
+        raise CatalogError(f"unknown executable module {resource!r}")
+    offset, size = struct.unpack("<QI", r.take(12))
+    if size < 8 or size > 0x100050 or size % 8 or offset > 0x40000000 or r.take(32) == bytes(32):
+        raise CatalogError("bad compute program location")
+    local = struct.unpack("<3I", r.take(12))
+    if any(v < 1 or v > 1024 for v in local) or local[0] * local[1] * local[2] > 1024:
+        raise CatalogError("bad workgroup size")
+    if r.u32() > 0x40000:
+        raise CatalogError("bad shared memory size")
+    return r.data[start:r.pos], resource
+
+
 def parse(data):
     """A catalog file's contents: {build, title, version, scope, programs: [{key, raw, resources}], pipelines:
-    [(program index, key bytes)]}. Raises CatalogError when the file is not a valid catalog."""
+    [(program index, key bytes)], compute: [{key, raw, resource}]}. Raises CatalogError when the file is not a valid
+    catalog."""
     if len(data) < 76 or data[:8] != MAGIC:
         raise CatalogError("not a pipeline catalog")
     body, digest = data[:-32], data[-32:]
     if hashlib.sha256(body).digest() != digest:
         raise CatalogError("checksum mismatch (damaged file)")
     r = Reader(body, 8)
-    if r.u32() != SCHEMA:
+    schema = r.u32()
+    if schema not in SCHEMAS:
         raise CatalogError("unknown schema")
     build, title, version = r.u64(), r.u64(), r.u32()
     scope = r.string(MAX_SCOPE)
@@ -104,15 +128,27 @@ def parse(data):
         if index >= n_programs or struct.unpack_from("<Q", key, 0)[0] != programs[index]["key"]:
             raise CatalogError("pipeline names a missing program")
         pipelines.append((index, key))
+    compute = []
+    if schema >= 2:
+        n_compute = r.u32()
+        if n_compute > MAX_COMPUTE:
+            raise CatalogError("too many compute programs")
+        for _ in range(n_compute):
+            key = struct.unpack_from("<Q", body, r.pos)[0] if r.pos + 8 <= len(body) else 0
+            raw, resource = _compute(r)
+            compute.append({"key": key, "raw": raw, "resource": resource})
     if r.pos != len(body):
         raise CatalogError("trailing bytes")
     return {"build": build, "title": title, "version": version, "scope": scope, "programs": programs,
-            "pipelines": pipelines}
+            "pipelines": pipelines, "compute": compute}
 
 
 def encode(cat):
+    compute = cat.get("compute", [])
+    if len(compute) > MAX_COMPUTE:
+        raise CatalogError(f"too many compute programs ({len(compute)}; the runtime takes {MAX_COMPUTE})")
     out = bytearray(MAGIC)
-    out += struct.pack("<IQQI", SCHEMA, cat["build"], cat["title"], cat["version"])
+    out += struct.pack("<IQQI", 2 if compute else 1, cat["build"], cat["title"], cat["version"])
     scope = cat["scope"].encode("utf-8")
     if not scope or len(scope) > MAX_SCOPE:
         raise CatalogError("scope must be 1-128 bytes")
@@ -125,6 +161,10 @@ def encode(cat):
         out += p["raw"]
     for index, key in cat["pipelines"]:
         out += struct.pack("<I", index) + key
+    if compute:
+        out += struct.pack("<I", len(compute))
+        for c in compute:
+            out += c["raw"]
     return bytes(out) + hashlib.sha256(out).digest()
 
 
@@ -137,7 +177,12 @@ def merge(catalogs):
         if (c["build"], c["title"], c["version"]) != (first["build"], first["title"], first["version"]):
             raise CatalogError("catalogs from different builds ABIs, titles or game versions cannot be merged")
     programs, index_of, pipelines, seen, scopes = [], {}, [], set(), []
+    compute, compute_seen = [], set()
     for c in catalogs:
+        for p in c.get("compute", []):
+            if p["raw"] not in compute_seen:
+                compute_seen.add(p["raw"])
+                compute.append(p)
         remap = []
         for p in c["programs"]:
             if p["raw"] not in index_of:
@@ -156,7 +201,7 @@ def merge(catalogs):
     if len(scope.encode("utf-8")) > MAX_SCOPE:
         scope = f"{len(scopes)} recordings merged"
     return {"build": first["build"], "title": first["title"], "version": first["version"], "scope": scope,
-            "programs": programs, "pipelines": pipelines}
+            "programs": programs, "pipelines": pipelines, "compute": compute}
 
 
 def describe(cat):
@@ -166,6 +211,9 @@ def describe(cat):
              f"{len(cat['programs'])} programs, {len(cat['pipelines'])} pipelines "
              f"(the runtime takes up to {MAX_PROGRAMS} / {MAX_PIPELINES})"]
     lines += [f"  {n:4d} programs from {name}" for name, n in files.most_common()]
+    compute = collections.Counter(c["resource"] for c in cat.get("compute", []))
+    lines.append(f"{len(cat.get('compute', []))} compute programs (the runtime takes up to {MAX_COMPUTE})")
+    lines += [f"  {n:4d} compute programs from {name}" for name, n in compute.most_common()]
     return "\n".join(lines)
 
 

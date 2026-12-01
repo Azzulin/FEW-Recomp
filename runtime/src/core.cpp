@@ -38,6 +38,7 @@
 #include "fs/nsp.h"
 #include "fs/save_dir.h"
 #include "perf_stats.h"
+#include "nso_image.h"
 #include "debug_flags.h"
 #include "stall_watch.h"
 
@@ -563,6 +564,34 @@ static std::vector<u8> read_exefs(const std::string& exefs, const char* name) {
     return read_file(exefs + "/" + name);
 }
 
+static std::string g_exefs_dir;  // set by runtime_main before the game is chosen
+
+bool hw_nso_image(const char* name, std::vector<u8>& image) {
+    image.clear();
+    std::vector<u8> nso = read_exefs(g_exefs_dir, name);
+    if (nso.size() < 0x100 || memcmp(nso.data(), "NSO0", 4) != 0) return false;
+    u32 flags;
+    memcpy(&flags, &nso[0xC], 4);
+    struct Seg { u32 file_off, mem_off, size, extra; } seg[3];
+    memcpy(seg, &nso[0x10], sizeof(seg));
+    u32 csize[3];
+    memcpy(csize, &nso[0x60], sizeof(csize));
+    const u64 end = (u64)seg[2].mem_off + seg[2].size;
+    if (end > (256ull << 20)) return false;
+    image.assign((size_t)end, 0);
+    for (int i = 0; i < 3; i++) {
+        const u32 stored = (flags & (1u << i)) ? csize[i] : seg[i].size;
+        if ((u64)seg[i].mem_off + seg[i].size > end || (u64)seg[i].file_off + stored > nso.size()) return image.clear(), false;
+        u8* dst = image.data() + seg[i].mem_off;
+        if (flags & (1u << i)) {
+            if (!lz4_decompress(&nso[seg[i].file_off], csize[i], dst, seg[i].size)) return image.clear(), false;
+        } else {
+            memcpy(dst, &nso[seg[i].file_off], seg[i].size);
+        }
+    }
+    return true;
+}
+
 static void load_module(const HwModuleInfo& mi, const std::string& exefs) {
     std::vector<u8> nso = read_exefs(exefs, mi.name);
     if (nso.size() < 0x100 || memcmp(nso.data(), "NSO0", 4) != 0) {
@@ -749,6 +778,7 @@ static int runtime_main(int argc, char** argv) {
 
     std::string exefs = env_u8("HWDER_EXEFS");
     if (exefs.empty()) exefs = dir + "/exefs";
+    g_exefs_dir = exefs;
     // Shift held at launch shows the startup screen even when it is set to be skipped.
 #ifdef _WIN32
     const bool shift = (GetAsyncKeyState(VK_SHIFT) & 0x8000) != 0;

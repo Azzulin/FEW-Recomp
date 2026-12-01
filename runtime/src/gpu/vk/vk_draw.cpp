@@ -1246,8 +1246,7 @@ void VkRenderer::do_dispatch(const u32* cr, u64 qmd_va) {
     };
     ComputeKeyCache& kc = compute_keys_[hash_bytes(env.lsize, sizeof(env.lsize), code_va ^ ((u64)env.smem << 40))];
     if (kc.frame != g_s.present_count) {
-        u64 h = shader::hash_program(env, shader::Stage::Compute);
-        kc.key = hash_bytes(env.lsize, sizeof(env.lsize), h ^ env.smem);
+        kc.key = compute_key(env, env.lsize, env.smem);
         kc.frame = g_s.present_count;
     }
     const u64 key = kc.key;
@@ -1286,23 +1285,10 @@ void VkRenderer::do_dispatch(const u32* cr, u64 qmd_va) {
             }
         }
         if (cp->sh->ok) {
-            cp->layout = stage_layout(cp->sh->prog.resources, VK_SHADER_STAGE_COMPUTE_BIT);
-            VkPipelineLayoutCreateInfo pli{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
-            pli.setLayoutCount = 1;
-            pli.pSetLayouts = &cp->layout->layout;
-            VK_CHECK(vkCreatePipelineLayout(dev(), &pli, nullptr, &cp->pl));
-            VkComputePipelineCreateInfo ci{VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO};
-            ci.stage = {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO};
-            ci.stage.stage = VK_SHADER_STAGE_COMPUTE_BIT;
-            ci.stage.module = cp->sh->module;
-            ci.stage.pName = "main";
-            ci.layout = cp->pl;
             const u64 pipe_t0 = host::monotonic_ns();
-            if (vkCreateComputePipelines(dev(), pcache_, 1, &ci, nullptr, &cp->pipe) != VK_SUCCESS) {
-                hw_log("vk: compute pipeline creation failed");
-                cp->pipe = VK_NULL_HANDLE;
-            }
+            create_compute_pipeline(cp);
             pipeline_ms = (host::monotonic_ns() - pipe_t0) / 1e6;
+            if (cp->pipe) record_catalog_compute(env, cp->sh);
         }
         const double build_ms = (host::monotonic_ns() - build_t0) / 1e6;
         if (build_ms > 50.0)

@@ -8,6 +8,12 @@
 #include "fs/nsp.h"
 #include "vk_renderer.h"
 #include "debug_flags.h"
+#include "nso_image.h"
+#include "hwder/module.h"
+
+#include <algorithm>
+#include <functional>
+#include <map>
 
 namespace gpu::vk::detail {
 using namespace m3d;
@@ -109,7 +115,9 @@ ShaderEntry* VkRenderer::get_shader(GuestEnv& env, shader::Stage stage, const sh
         SlowTimer timer("shader translation", 30.0);
         e->prog = shader::translate(env, stage, topt, va);
     }
-    if (catalog_recording && !va && env.catalog_safe && !catalog_debug_translation()) {
+    // Graphics stages only: compute programs are recorded by record_catalog_compute (their code has no SPH and lives
+    // in the game's executable).
+    if (catalog_recording && !va && stage != shader::Stage::Compute && env.catalog_safe && !catalog_debug_translation()) {
         auto& captured = e->catalog_stage;
         if (catalog_sources.locate(env.code, env.code_avail, (u32)stage, captured.source) &&
             0x50ull + env.catalog_max_read + 8 <= captured.source.size) {
@@ -620,12 +628,122 @@ void VkRenderer::record_catalog_pipeline(GfxProgram* prog, const PipelineKey& ke
     catalog_dirty_ = true;
 }
 
+bool VkRenderer::create_compute_pipeline(ComputeProgram* cp) {
+    cp->layout = stage_layout(cp->sh->prog.resources, VK_SHADER_STAGE_COMPUTE_BIT);
+    VkPipelineLayoutCreateInfo pli{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
+    pli.setLayoutCount = 1;
+    pli.pSetLayouts = &cp->layout->layout;
+    VK_CHECK(vkCreatePipelineLayout(dev(), &pli, nullptr, &cp->pl));
+    VkComputePipelineCreateInfo ci{VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO};
+    ci.stage = {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO};
+    ci.stage.stage = VK_SHADER_STAGE_COMPUTE_BIT;
+    ci.stage.module = cp->sh->module;
+    ci.stage.pName = "main";
+    ci.layout = cp->pl;
+    if (vkCreateComputePipelines(dev(), pcache_, 1, &ci, nullptr, &cp->pipe) != VK_SUCCESS) {
+        hw_log("vk: compute pipeline creation failed");
+        cp->pipe = VK_NULL_HANDLE;
+        return false;
+    }
+    // save_pipeline_cache only notices new graphics pipelines: without this, a session that added only compute
+    // pipelines (seconds each on a cold driver) would not write them to pipeline_cache.bin.
+    pcache_saved_.store(~size_t(0));
+    return true;
+}
+
+// Recording: where this compute program's code is in the game's executable modules (the battle effects' programs
+// live in main's read-only data, not in the RomFS). Only the module name, offset, size and SHA-256 are kept.
+void VkRenderer::record_catalog_compute(GuestEnv& env, const ShaderEntry* sh) {
+    if (!catalog_recording || catalog_debug_translation() || !env.catalog_safe || !sh || !sh->ok ||
+        catalog_records_.compute.size() >= catalog::kMaxComputePrograms)
+        return;
+    const std::vector<u8> bin = shader::program_binary(env, shader::Stage::Compute);  // 0x50 zero bytes + code
+    if (bin.size() <= 0x50 + 8) return;
+    const u32 size = (u32)(bin.size() - 0x50);
+    const u8* code = bin.data() + 0x50;
+    if (size > catalog::kMaxSourceBytes || (size & 7) || env.catalog_max_read + 8 > size) return;
+    catalog::ComputeProgram rec;
+    rec.key = compute_key(env, env.lsize, env.smem);
+    rec.expected_translation = catalog::compute_fingerprint(sh->prog);
+    for (int i = 0; i < 3; i++) rec.local[i] = env.lsize[i];
+    rec.shared_memory = env.smem;
+    for (const auto& p : catalog_records_.compute)
+        if (p.key == rec.key && p.expected_translation == rec.expected_translation) return;
+    const size_t probe = std::min<size_t>(size, 256);
+    const std::boyer_moore_horspool_searcher<const u8*> searcher(code, code + probe);
+    for (unsigned m = 0; m < hw_module_count && rec.source.resource.empty(); m++) {
+        const HwModuleInfo& mi = hw_modules[m];
+        const u64 n = readable_size(mi.base, mi.image_size);
+        const u8* begin = (const u8*)mi.base;
+        const u8* end = begin + n;
+        for (const u8* at = std::search(begin, end, searcher); at != end; at = std::search(at + 1, end, searcher)) {
+            if ((u64)(end - at) < size || memcmp(at, code, size) != 0) continue;
+            rec.source.resource = std::string("exefs/") + mi.name;
+            rec.source.offset = (u64)(at - begin);
+            break;
+        }
+    }
+    if (rec.source.resource.empty() || !catalog::exefs_module(rec.source.resource)) {
+        hw_log("catalog: compute program %016llx is not in the game's executable modules; not recorded",
+               (unsigned long long)sh->key);
+        return;
+    }
+    rec.source.size = size;
+    rec.source.sha256 = catalog::digest(code, size);
+    catalog_records_.build = catalog_build();
+    catalog_records_.game_version = catalog_game_version();
+    const char* scope = debug::str(debug::PipelineCatalogRecord);
+    catalog_records_.scope = scope ? scope : "unspecified";
+    hw_log("catalog: compute program %016llx at %s+0x%llx (%u bytes)", (unsigned long long)sh->key,
+           rec.source.resource.c_str(), (unsigned long long)rec.source.offset, size);
+    catalog_records_.compute.push_back(std::move(rec));
+    catalog_dirty_ = true;
+}
+
+void VkRenderer::adopt_compute_programs(std::vector<catalog::PreparedCompute>&& prepared) {
+    const u64 start = host::ticks_ms();
+    u32 done = 0, ready = 0;
+    double slowest = 0;
+    for (auto& p : prepared) {
+        prelaunch::preparation_frame("Compiling the effect programs of your game...", done++, (u32)prepared.size());
+        if (compute_.count(p.key)) continue;
+        auto* sh = new ShaderEntry;
+        sh->key = p.shader_key;
+        sh->prog = std::move(p.program);
+        VkShaderModuleCreateInfo mi{VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO};
+        mi.codeSize = sh->prog.spirv.size() * 4;
+        mi.pCode = sh->prog.spirv.data();
+        if (vkCreateShaderModule(dev(), &mi, nullptr, &sh->module) != VK_SUCCESS) {
+            delete sh;  // the game's launch translates it again
+            continue;
+        }
+        sh->ok = true;
+        auto* cp = new ComputeProgram;
+        cp->sh = sh;
+        const u64 t0 = host::monotonic_ns();
+        if (!create_compute_pipeline(cp)) {
+            if (cp->pl) vkDestroyPipelineLayout(dev(), cp->pl, nullptr);
+            vkDestroyShaderModule(dev(), sh->module, nullptr);
+            delete cp;
+            delete sh;
+            continue;
+        }
+        slowest = std::max(slowest, (host::monotonic_ns() - t0) / 1e6);
+        compute_[p.key] = cp;
+        ++ready;
+    }
+    prelaunch::preparation_frame("Compiling the effect programs of your game...", done, (u32)prepared.size());
+    hw_log("catalog: %u of %zu compute programs ready before the game starts (%llu ms, slowest %.0f ms)", ready,
+           prepared.size(), (unsigned long long)(host::ticks_ms() - start), slowest);
+}
+
 void VkRenderer::save_catalog_records() {
     if (!catalog_dirty_) return;
     auto status = catalog::save(kCatalogFile, catalog_records_);
     if (status == catalog::Status::Ok) catalog_dirty_ = false;
-    hw_log("catalog: metadata export %s: %zu programs / %zu successful pipeline recipes, scope=%s; contains no shader code",
-           warmup::name(status), catalog_records_.programs.size(), catalog_records_.pipelines.size(), catalog_records_.scope.c_str());
+    hw_log("catalog: metadata export %s: %zu programs / %zu successful pipeline recipes / %zu compute programs, scope=%s; "
+           "contains no shader code", warmup::name(status), catalog_records_.programs.size(), catalog_records_.pipelines.size(),
+           catalog_records_.compute.size(), catalog_records_.scope.c_str());
 }
 
 void VkRenderer::wait_catalog() {
@@ -1017,6 +1135,36 @@ VkPipeline VkRenderer::create_pipeline(GfxProgram* prog, const PipelineKey& key)
 namespace gpu {
 using namespace vk::detail;
 
+// The catalog's compute programs: the code is read from the selected game (an ExeFS module image, or the RomFS),
+// checked, translated, and the pipelines created before the game runs.
+static void prepare_catalog_compute(const catalog::Catalog& cat) {
+    if (cat.compute.empty()) return;
+    std::map<std::string, std::vector<u8>> images;  // each module read once
+    auto read = [&](const catalog::Locator& l, std::vector<u8>& bytes) {
+        std::string module;
+        if (!catalog::exefs_module(l.resource, &module)) return catalog_sources.read(l, bytes);
+        auto it = images.find(module);
+        if (it == images.end()) {
+            std::vector<u8> image;
+            if (!hw_nso_image(module.c_str(), image)) hw_log("catalog: cannot read the game's %s module", module.c_str());
+            it = images.emplace(module, std::move(image)).first;
+        }
+        const auto& image = it->second;
+        if (l.offset > image.size() || l.size > image.size() - l.offset) return false;
+        bytes.assign(image.begin() + (size_t)l.offset, image.begin() + (size_t)(l.offset + l.size));
+        return true;
+    };
+    auto prepared = catalog::prepare_compute(
+        cat, read, [](shader::Environment& env, const u32 local[3], u32 smem) { return compute_key(env, local, smem); },
+        [](const catalog::Progress& p) {
+            prelaunch::preparation_frame("Preparing the effect programs of your game...", p.done, p.total);
+            if (p.done == p.total)
+                hw_log("catalog: compute translation: %u resolved, %u unresolved of %u", p.resolved, p.unresolved, p.total);
+        });
+    images.clear();
+    if (!prepared.empty()) static_cast<VkRenderer*>(renderer())->adopt_compute_programs(std::move(prepared));
+}
+
 static void start_private_pipeline_prewarm() {
     if (!prewarm_enabled()) {
         hw_log("vk: prewarm disabled; live recipe recording remains enabled");
@@ -1093,10 +1241,15 @@ void prepare_pipeline_catalog() {
                 auto* target = static_cast<VkRenderer*>(renderer());
                 target->start_prewarm(std::move(cache), 0);
                 target->wait_catalog();
+                prepare_catalog_compute(cat);  // after the graphics: one thread creating pipelines at a time
                 prelaunch::preparation_frame(nullptr);
                 return;
             }
             hw_log("catalog: no resolvable recipes; normal private-cache/lazy fallback");
+            start_private_pipeline_prewarm();
+            prepare_catalog_compute(cat);
+            prelaunch::preparation_frame(nullptr);
+            return;
         } else
             hw_log("catalog: import %s (or debug translation active); normal private-cache/lazy fallback", warmup::name(status));
         start_private_pipeline_prewarm();

@@ -38,7 +38,7 @@ Recompilação estática de *Fire Emblem Warriors* (Switch, ARM64) para x86-64 n
 - Tudo derivado do dump vai para `data/`, `generated/`, `build/`, `Jogar no PC/` (ignorados).
 - Nunca commitar C gerado, ExeFS/RomFS, executável do jogo, saves ou caches.
 - Exceção decidida pelo dono em 2026-11-27: o **catálogo de pipelines** `tools/pipeline_catalog/few-us-1.5.0.bin` é
-  versionado. Só metadados (arquivo da RomFS, deslocamento, tamanho, SHA-256 de cada shader e o estado dos pipelines),
+  versionado. Só metadados (arquivo da RomFS ou módulo do ExeFS, deslocamento, tamanho, SHA-256 de cada shader e o estado dos pipelines),
   como o `symbols.txt`; nenhum código de shader, SPIR-V ou cache nativo. O `pipeline_warmup.bin` (tem SPIR-V) e o
   `pipeline_cache.bin` continuam fora.
 

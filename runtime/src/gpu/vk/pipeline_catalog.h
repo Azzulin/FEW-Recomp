@@ -30,12 +30,22 @@ struct Program {
     std::array<Stage, 5> stages{};
 };
 struct Pipeline { u32 program = 0; warmup::PipelineKey key{}; };
+// A compute program. Fire Emblem Warriors keeps the big ones (the battle effects, ~12 thousand instructions, seconds
+// each in a driver's compiler) in its main executable, not in the RomFS: source.resource is then "exefs/<module>",
+// offset is in the module's memory image (segments at their load offsets) and size is the code through the final
+// branch. The translation depends only on the code, the workgroup size and the shared memory size.
+struct ComputeProgram {
+    u64 key = 0, expected_translation = 0;  // key as recorded (informational: preparation hashes the bytes again)
+    Locator source;
+    u32 local[3] = {1, 1, 1}, shared_memory = 0;
+};
 struct Catalog {
     u64 build = 0, title = kTitleId;
     u32 game_version = 0;
     std::string scope;  // collector-supplied stage/route; not a coverage guarantee
     std::vector<Program> programs;
     std::vector<Pipeline> pipelines;
+    std::vector<ComputeProgram> compute;  // schema 2; a file without compute programs is still written as schema 1
 };
 using Status = warmup::Status;
 bool safe_resource(const std::string& path);
@@ -51,4 +61,14 @@ Status save(const char* path, const Catalog& value);
 using ReadSource = std::function<bool(const Locator&, std::vector<u8>&)>;
 struct Progress { u32 done = 0, total = 0, resolved = 0, unresolved = 0; };
 warmup::Cache prepare(const Catalog&, const ReadSource&, const std::function<void(const Progress&)>& progress);
+
+// Compute: the code is read (ReadSource gets the exact locator), checked by size and SHA-256 and translated here.
+// key is the renderer's compute key computed from those bytes (hash_key), not the recorded one.
+constexpr u32 kMaxComputePrograms = 512;
+bool exefs_module(const std::string& resource, std::string* module = nullptr);  // "exefs/main" -> "main"
+u64 compute_fingerprint(const shader::Program&);
+struct PreparedCompute { u64 key = 0, shader_key = 0; shader::Program program; };
+using ComputeKey = std::function<u64(shader::Environment&, const u32 local[3], u32 shared_memory)>;
+std::vector<PreparedCompute> prepare_compute(const Catalog&, const ReadSource&, const ComputeKey& hash_key,
+                                             const std::function<void(const Progress&)>& progress);
 }  // namespace gpu::catalog

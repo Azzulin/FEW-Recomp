@@ -1,5 +1,18 @@
 # Changelog
 
+## FEW Recomp v0.5.2 (2026-12-01)
+
+- **Fewer freezes the first time a battle effect appears** (#4). The battle effects use a few very large graphics
+  programs that the PC version had to prepare in the middle of the fight, freezing the picture for one to several
+  seconds (up to ten on the Steam Deck). They are not in the game's data files but in its main program, so the list
+  of graphics prepared before the game starts never had them. Now it does: the game finds them in your own copy,
+  checks them and prepares them on the loading screen ("Compiling the effect programs of your game..."). This covers
+  the effects of the prologue battle; effects first seen later in the game still freeze once, as before, and the list
+  will grow. The first start takes a few seconds longer (about 5 s on a laptop GPU); later starts take a fraction of
+  a second.
+- After a session that only prepared new effect programs, they were not saved, so the next session prepared them
+  again. They are now saved like the other graphics.
+
 ## FEW Recomp v0.5.1 (2026-11-29)
 
 - **Fixed the game freezing for good after 20–40 minutes of play** (#2, #4), on Windows and on the Steam Deck. The

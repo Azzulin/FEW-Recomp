@@ -1,5 +1,21 @@
 # Estudo: shaders prontos antes de jogar (2026-11-27)
 
+## Programas de compute dos efeitos (2026-12-01)
+
+As travadas de 1–10 s da #4 na primeira vez de um efeito eram programas de compute (os efeitos da batalha), e o
+catálogo não os pegava: **eles ficam no executável `main` do update**, não na RomFS, e não têm SPH (que é o que o
+indexador procura). Dos 15 vistos na batalha longa, 12 estão no `main` (todos os grandes) e 3 pequenos na RomFS
+(`nx/shader/CLC.spkg`, `nx/posteffect/RadialBlur.kps3`). O SPIR-V gerado não está inchado (o `spirv-opt -O` ganha
+só 10–20% no tempo de compilação): os programas são grandes de verdade.
+
+O catálogo passou ao schema 2, com uma lista de programas de compute localizados em `exefs/main` (detalhes em
+[pipeline-cache.md](pipeline-cache.md)). `tools/pipeline_catalog/few-us-1.5.0.bin` agora tem os 12 da batalha do
+prólogo (continua só com metadados: módulo, deslocamento, tamanho, SHA-256, workgroup, memória compartilhada). Medido
+no PC: 12 de 12 prontos antes do jogo, só os 3 da RomFS traduzidos durante a batalha, nenhum quadro lento na batalha;
+5,0 s a frio para os 12 (0,16 s com o `pipeline_cache.bin`). No Deck, pelos tempos do RADV no log da #4 (0,4–1,2 s
+cada), deve dar uns 5–8 s a mais só na primeira abertura. **Falta:** testar no Deck e gravar além do prólogo (o
+`0580b362e14ea42b`, 7,3 s no Deck, e mais dois aparecem no capítulo 2).
+
 ## Implementado (2026-11-27)
 
 O dono aprovou a fase 1 e a distribuição do catálogo no repositório (exceção no `AGENTS.md`). Feito:
