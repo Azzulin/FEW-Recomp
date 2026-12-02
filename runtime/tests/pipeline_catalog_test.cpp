@@ -154,6 +154,30 @@ int main() {
     CHECK(changed.programs.empty());
     invalid=cat;invalid.programs[0].expected_translation^=1;CHECK(catalog::prepare(invalid,read,{}).pipelines.empty());
     {
+        // Graphics stages kept in an executable module (SPH and code in main's read-only data): same format and
+        // schema; the locator names the module and the offset in its memory image.
+        auto exefs=cat;
+        for(auto& s:exefs.programs[0].stages)if(s.present){s.source.resource="exefs/main";s.source.offset+=0x12f0000;}
+        std::vector<u8> ebytes;CHECK(catalog::encode(exefs,ebytes)==catalog::Status::Ok);
+        CHECK(ebytes[8]==1);
+        catalog::Catalog eround;CHECK(catalog::decode(ebytes,37,65536,eround)==catalog::Status::Ok);
+        CHECK(eround.programs[0].stages[0].source.resource=="exefs/main" && eround.programs[0].stages[0].source.offset==0x12f0080);
+        auto eread=[](const catalog::Locator& l,std::vector<u8>& out){
+            if(l.resource!="exefs/main" || (l.offset!=0x12f0080 && l.offset!=0x12f0180))return false;
+            out=source(l.offset==0x12f0080?1:5);return true;};
+        auto eprepared=catalog::prepare(exefs,eread,[&](const catalog::Progress& p){progress=p;});
+        CHECK(eprepared.pipelines.size()==1 && progress.resolved==1);CHECK(warmup::equal(eprepared.programs[0],translated));
+        // Unknown modules are never written; other module names are.
+        auto estage=[&](const char* r){auto c=exefs;c.programs[0].stages[4].source.resource=r;std::vector<u8> out;return catalog::encode(c,out);};
+        CHECK(estage("exefs/unknown")==catalog::Status::Invalid);CHECK(estage("exefs/")==catalog::Status::Invalid);
+        CHECK(estage("exefs/main/x")==catalog::Status::Invalid);CHECK(estage("exefs/subsdk0")==catalog::Status::Ok);
+        // A file naming an unknown module is refused when read, too.
+        auto forged=ebytes;
+        const char name[]="exefs/main";auto at=std::search(forged.begin(),forged.end(),name,name+10);
+        CHECK(at!=forged.end());at[6]='x';reseal(forged);
+        CHECK(catalog::decode(forged,37,65536,eround)==catalog::Status::Invalid);
+    }
+    {
         // Compute programs (schema 2): code in an executable module, identified by offset, size and SHA-256.
         const auto code=compute_code();
         catalog::ComputeProgram cp;cp.key=0x42;cp.source.resource="exefs/main";cp.source.offset=0x1000;

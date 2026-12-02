@@ -1,7 +1,7 @@
 # Handover — estado e próximos passos
 
-Atualizado em 2026-12-01 (noite). **Próxima sessão: "Plano: shaders que o catálogo não acha"**, logo abaixo
-(levantamento feito, nada implementado). As prioridades do dono, nesta ordem: (1) projeto organizado com as releases
+Atualizado em 2026-12-02. **Em andamento: "Plano: shaders que o catálogo não acha"**, logo abaixo (passo 1 feito
+em 02/12 e enviado à `main`; próximo: passo 2). As prioridades do dono, nesta ordem: (1) projeto organizado com as releases
 (feito nesta sessão, ver "Estado atual"); (2) a ferramenta de pré-compilação pronta, no sentido escolhido por ele:
 **achar os shaders faltantes**; (3) no fim, um levantamento das issues de pedidos e bugs (#5 a #8), conferindo se
 de fato acontecem. Leia antes de qualquer tarefa; atualize ao terminar uma sessão. As seções mais abaixo são
@@ -19,9 +19,8 @@ histórico (a "Começar aqui (2026-11-26)" está desatualizada em releases e iss
 | v0.4.0 | 2026-11-27 | Build ~3x mais rápido, janela de progresso |
 | v0.3.0 | 2026-11-27 | Correções das #1, #2, #3; pacotes do RecompLauncher |
 
-A `main` está no commit da v0.5.2 mais o commit desta organização (handover e `## Unreleased` reaberto no
-CHANGELOG, ainda vazio). A cópia local (zip, sem git) bate com a `main`, **exceto** o botão "Quit to desktop" da
-#8, que existe só nela: `runtime/src/gpu/overlay.cpp` (botão no rodapé do menu e confirmação),
+A `main` está no commit da v0.5.2 mais os commits do handover. A cópia local (zip, sem git) bate com a `main`
+(que já tem o passo 1 do plano dos shaders), **exceto** o botão "Quit to desktop" da #8, que existe só nela: `runtime/src/gpu/overlay.cpp` (botão no rodapé do menu e confirmação),
 `runtime/src/gpu/display.cpp/.h` (`display::request_quit()`: `WM_CLOSE` no Windows, `SDL_EVENT_QUIT` no Linux).
 Compila; o botão e a confirmação aparecem (testado com cliques por mensagem do Windows na janela fora da tela: a
 área do cliente é 1024×576, a captura é 1280×720, então as coordenadas da captura vezes 0,8); **o clique em "Quit"
@@ -40,7 +39,20 @@ teste.
 | #7 DLSS/FSR/FG | pedido | Sem resposta nem análise |
 | #8 sair para a área de trabalho | pedido | Implementado só localmente (acima), sem resposta na issue |
 
-## Plano: shaders que o catálogo não acha (levantamento de 2026-12-01, nada implementado)
+## Plano: shaders que o catálogo não acha (levantamento de 2026-12-01; passo 1 feito em 02/12)
+
+**Passo 1 feito (2026-12-02, na `main`, ainda sem release):** `locate_in_modules` e `CatalogReader` em
+`runtime/src/gpu/vk/vk_pipelines.cpp` (gravação procura nos módulos o estágio que a RomFS não tem; uso lê gráficos e
+compute pelo mesmo leitor), `valid_resource` em `pipeline_catalog.cpp/.h`, `_check_resource` no `catalog.py`, testes
+(C++ 365 verificações, Python 37) e `few-us-1.5.0.bin` regravado e somado: **133 programas, 241 pipelines, 12 compute**
+(gravação em `build/catalog-battle_long-exefs.bin`). Batalha longa com caches limpos: 133 de 133 resolvidos,
+pipelines criados ao vivo 50 → 30 (tabela em [estudo-shaders.md](estudo-shaders.md)). CHANGELOG (`Unreleased`),
+`pipeline-cache.md` e `estudo-shaders.md` atualizados. Release só com o OK do dono.
+
+**Achado novo (02/12), acrescentar ao plano:** a batalha longa às vezes passa por um efeito com **6 compute fora do
+catálogo**; um deles (`0580b362e14ea42b`) compila em 10,9 s a frio no PC (7,3 s no Deck). Gravar uma rodada que passe
+por ele (repetir a batalha longa gravando até o log mostrar `catalog: compute program 0580b362… at exefs/main`) e
+somar. Detalhes em [estudo-shaders.md](estudo-shaders.md).
 
 **Medição** (batalha longa, caches limpos, sem catálogo, `HWDER_PIPELINE_CATALOG_RECORD=survey` e
 `HWDER_DUMP_SHADERS=1`; log copiado para `build/survey-hwder.log`, chaves em `build/unresolved-keys.txt`): a batalha

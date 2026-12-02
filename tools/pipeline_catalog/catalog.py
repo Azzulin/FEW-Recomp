@@ -61,6 +61,12 @@ class Reader:
         return self.take(n).decode("utf-8", errors="strict")
 
 
+def _check_resource(resource):
+    """"exefs/<module>" names one of the game's executable modules, never a RomFS file of that name."""
+    if resource.startswith("exefs/") and resource[6:] not in EXEFS_MODULES:
+        raise CatalogError(f"unknown executable module {resource!r}")
+
+
 def _stage(r):
     """One shader stage, returned as its raw bytes (identity) and its resource name (or None if absent)."""
     start = r.pos
@@ -70,6 +76,7 @@ def _stage(r):
     resource = None
     if present:
         resource = r.string(256)
+        _check_resource(resource)
         r.take(8 + 4 + 32 + 8 + 4 + 4)   # offset, size, sha256, attributes, render targets, bound buffer
         for _ in range(3):                 # flip_y, convert_depth_mode, picture_controls
             if r.u32() > 1:
@@ -83,8 +90,7 @@ def _compute(r):
     start = r.pos
     r.take(8 + 8)                          # key, expected translation
     resource = r.string(256)
-    if resource.startswith("exefs/") and resource[6:] not in EXEFS_MODULES:
-        raise CatalogError(f"unknown executable module {resource!r}")
+    _check_resource(resource)
     offset, size = struct.unpack("<QI", r.take(12))
     if size < 8 or size > 0x100050 or size % 8 or offset > 0x40000000 or r.take(32) == bytes(32):
         raise CatalogError("bad compute program location")

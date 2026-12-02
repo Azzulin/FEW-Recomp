@@ -13,8 +13,10 @@ constexpr size_t kMaxBytes = 16 * 1024 * 1024;
 constexpr u32 kMaxSourceBytes = 0x100050;
 constexpr u64 kTitleId = HW_GAME_TITLE_ID;
 struct Locator {
-    std::string resource;  // relative RomFS filename; never a host path
-    u64 offset = 0;        // SPH offset inside the uncompressed NVN resource
+    // Relative RomFS filename, or "exefs/<module>" for code kept in one of the game's executable modules (offset then
+    // in the module's memory image, segments at their load offsets); never a host path.
+    std::string resource;
+    u64 offset = 0;        // SPH offset inside the uncompressed NVN resource (compute: code offset, no SPH)
     u32 size = 0;          // SPH through terminating BRA, inclusive
     Digest sha256{};
 };

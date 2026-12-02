@@ -40,10 +40,11 @@ void stage_fields(Codec& c, Stage& s) {
     c.flag(s.options.flip_y);c.flag(s.options.convert_depth_mode);c.flag(s.options.picture_controls);
     c.word(s.options.bloom_cbuf);c.word(s.options.bloom_offset);
 }
+// "exefs/..." names one of the game's modules, never a RomFS file of that name.
+bool valid_resource(const std::string& r){return r.compare(0,6,"exefs/")==0 ? exefs_module(r) : safe_resource(r);}
 bool valid_compute(const ComputeProgram& p) {
     const auto& l=p.source;
-    // "exefs/..." names one of the game's modules, never a RomFS file of that name.
-    if(l.resource.compare(0,6,"exefs/")==0 ? !exefs_module(l.resource) : !safe_resource(l.resource))return false;
+    if(!valid_resource(l.resource))return false;
     if(l.size<8 || l.size>kMaxSourceBytes || (l.size&7) || l.offset>0x40000000ull || l.sha256==Digest{})return false;
     u64 threads=1;
     for(u32 v:p.local){if(v<1 || v>1024)return false;threads*=v;}
@@ -59,7 +60,7 @@ bool valid(const Catalog& cat) {
         if(!p.stages[0].present)return false;
         for(const auto& s:p.stages)if(s.present) {
             const auto& l=s.source;
-            if(!safe_resource(l.resource) || l.size<0x60 || l.size>kMaxSourceBytes || (l.size&7) ||
+            if(!valid_resource(l.resource) || l.size<0x60 || l.size>kMaxSourceBytes || (l.size&7) ||
                l.offset>0x40000000ull || l.sha256==Digest{} || s.bound_buffer>=18 ||
                s.options.bloom_cbuf>=18 || s.options.bloom_offset>0xfffc || (s.options.bloom_offset&3))return false;
             for(u32 i=0;i<32;i++)if(((s.attributes>>(2*i))&3)>2)return false;

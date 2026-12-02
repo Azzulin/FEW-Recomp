@@ -35,9 +35,16 @@ caminho de sempre (compilado na hora e guardado no `pipeline_warmup.bin`). Estud
   que não estiver no ExeFS não é gravado (os 3 compute pequenos da RomFS compilam rápido). O `catalog.py merge` soma
   os compute sem repetir. Medido no PC (RTX 3050 Laptop, batalha longa): 12 de 12 prontos; a frio (cache do driver
   numa pasta vazia, `__GL_SHADER_DISK_CACHE_PATH`) 5,0 s para os 12, com o `pipeline_cache.bin` 0,16 s.
-- **Lacuna conhecida:** alguns shaders da batalha do prólogo ainda não estão em nenhum desses arquivos (`stage …
-  unresolved in supported local resources` no log da gravação): devem estar em arquivos maiores que 32 MB ou
-  comprimidos. Esses continuam compilando na primeira vez.
+- **Estágios gráficos no `main` (2026-12-02):** 14 estágios gráficos (telas iniciais, menus e alguns passes da
+  batalha) também estão no `.rodata` do `main`, com o SPH inteiro. Quando a gravação não acha um estágio nos arquivos
+  de shader da RomFS, procura SPH+código nos módulos carregados (a mesma busca do compute, `locate_in_modules`) e
+  grava `exefs/<módulo>` com o deslocamento do SPH; o log diz `catalog: stage … at exefs/main+0x…`. No uso, gráficos
+  e compute leem pelo mesmo leitor (`CatalogReader`: cada módulo descomprimido uma vez). Sem mudar formato nem época:
+  o catálogo continua schema 1 nos estágios, e um runtime v0.5.2 que o ler trata esses programas como "unresolved"
+  (o nome passa no `safe_resource`, mas não é um arquivo de shader da RomFS). `valid()` só aceita módulos conhecidos.
+- **Lacuna conhecida:** 6 estágios ainda não têm fonte (`stage … unresolved in supported local resources` no log da
+  gravação): 1 cujo código está no `nx/shader/CNS.spkg` com outro SPH, e 5 que não estão no dump (montados ou
+  alterados em execução). Os programas que os usam continuam compilando na primeira vez.
 
 ## Original HWDER notes
 

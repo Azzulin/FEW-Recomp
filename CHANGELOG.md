@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **More graphics ready before the game starts.** Some graphics of the title screens, the menus and the battles are
+  kept in the game's main program instead of its data files, so the list of graphics prepared on the loading screen
+  could not include them, and they were prepared the first time they appeared (a short stutter). The game now finds
+  them in your own copy too. The list grew from 125 to 133 graphics programs and from 215 to 241 pipelines; a few
+  graphics that the game builds while it runs are still prepared the first time.
+
 ## FEW Recomp v0.5.2 (2026-12-01)
 
 - **Fewer freezes the first time a battle effect appears** (#4). The battle effects use a few very large graphics

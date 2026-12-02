@@ -92,6 +92,31 @@ StageLayout* VkRenderer::stage_layout(const shader::Resources& r, VkShaderStageF
     return sl;
 }
 
+// Recording: where these exact bytes are in the game's loaded executable modules ("exefs/<module>" and the offset in
+// the module's memory image, the layout hw_nso_image rebuilds when the catalog is used). Fire Emblem Warriors keeps
+// its battle-effect compute programs and some graphics programs (title screens, menus, a few battle passes) in main's
+// read-only data instead of the RomFS. Only the location is kept; the preparation checks the size and SHA-256 again.
+static bool locate_in_modules(const u8* bytes, u32 size, catalog::Locator& out) {
+    if (!bytes || size < 8) return false;
+    const size_t probe = std::min<size_t>(size, 256);
+    const std::boyer_moore_horspool_searcher<const u8*> searcher(bytes, bytes + probe);
+    for (unsigned m = 0; m < hw_module_count; m++) {
+        const HwModuleInfo& mi = hw_modules[m];
+        const std::string resource = std::string("exefs/") + mi.name;
+        if (!catalog::exefs_module(resource)) continue;
+        const u64 n = readable_size(mi.base, mi.image_size);
+        const u8* begin = (const u8*)mi.base;
+        const u8* end = begin + n;
+        for (const u8* at = std::search(begin, end, searcher); at != end; at = std::search(at + 1, end, searcher)) {
+            if ((u64)(end - at) < size || memcmp(at, bytes, size) != 0) continue;
+            out.resource = resource;
+            out.offset = (u64)(at - begin);
+            return true;
+        }
+    }
+    return false;
+}
+
 ShaderEntry* VkRenderer::get_shader(GuestEnv& env, shader::Stage stage, const shader::Options& opt, GuestEnv* va) {
     u64 h = shader::hash_program(env, stage);
     if (va) h = h * 31 + shader::hash_program(*va, shader::Stage::VertexA);
@@ -119,8 +144,21 @@ ShaderEntry* VkRenderer::get_shader(GuestEnv& env, shader::Stage stage, const sh
     // in the game's executable).
     if (catalog_recording && !va && stage != shader::Stage::Compute && env.catalog_safe && !catalog_debug_translation()) {
         auto& captured = e->catalog_stage;
-        if (catalog_sources.locate(env.code, env.code_avail, (u32)stage, captured.source) &&
-            0x50ull + env.catalog_max_read + 8 <= captured.source.size) {
+        bool found = catalog_sources.locate(env.code, env.code_avail, (u32)stage, captured.source);
+        if (!found) {
+            // Not in the RomFS shader files: the program may be in an executable module, SPH and code together.
+            u32 size = 0;
+            catalog::Digest hash{};
+            if (catalog::source_identity(env.code, env.code_avail, (u32)stage, size, hash) &&
+                locate_in_modules(env.code, size, captured.source)) {
+                captured.source.size = size;
+                captured.source.sha256 = hash;
+                found = true;
+                hw_log("catalog: stage %016llx at %s+0x%llx (%u bytes)", (unsigned long long)key,
+                       captured.source.resource.c_str(), (unsigned long long)captured.source.offset, size);
+            }
+        }
+        if (found && 0x50ull + env.catalog_max_read + 8 <= captured.source.size) {
             captured.present = true; captured.attributes = env.attr_types;
             captured.render_targets = env.rt_types; captured.bound_buffer = env.bound_buffer;
             captured.options = topt;
@@ -669,21 +707,7 @@ void VkRenderer::record_catalog_compute(GuestEnv& env, const ShaderEntry* sh) {
     rec.shared_memory = env.smem;
     for (const auto& p : catalog_records_.compute)
         if (p.key == rec.key && p.expected_translation == rec.expected_translation) return;
-    const size_t probe = std::min<size_t>(size, 256);
-    const std::boyer_moore_horspool_searcher<const u8*> searcher(code, code + probe);
-    for (unsigned m = 0; m < hw_module_count && rec.source.resource.empty(); m++) {
-        const HwModuleInfo& mi = hw_modules[m];
-        const u64 n = readable_size(mi.base, mi.image_size);
-        const u8* begin = (const u8*)mi.base;
-        const u8* end = begin + n;
-        for (const u8* at = std::search(begin, end, searcher); at != end; at = std::search(at + 1, end, searcher)) {
-            if ((u64)(end - at) < size || memcmp(at, code, size) != 0) continue;
-            rec.source.resource = std::string("exefs/") + mi.name;
-            rec.source.offset = (u64)(at - begin);
-            break;
-        }
-    }
-    if (rec.source.resource.empty() || !catalog::exefs_module(rec.source.resource)) {
+    if (!locate_in_modules(code, size, rec.source)) {
         hw_log("catalog: compute program %016llx is not in the game's executable modules; not recorded",
                (unsigned long long)sh->key);
         return;
@@ -1135,25 +1159,34 @@ VkPipeline VkRenderer::create_pipeline(GfxProgram* prog, const PipelineKey& key)
 namespace gpu {
 using namespace vk::detail;
 
-// The catalog's compute programs: the code is read from the selected game (an ExeFS module image, or the RomFS),
-// checked, translated, and the pipelines created before the game runs.
-static void prepare_catalog_compute(const catalog::Catalog& cat) {
-    if (cat.compute.empty()) return;
-    std::map<std::string, std::vector<u8>> images;  // each module read once
-    auto read = [&](const catalog::Locator& l, std::vector<u8>& bytes) {
+// Reads a catalog locator from the selected game: an ExeFS module's memory image ("exefs/<module>", each module
+// decompressed once and kept until the catalog is prepared) or a RomFS shader file (read fresh each time).
+class CatalogReader {
+public:
+    bool operator()(const catalog::Locator& l, std::vector<u8>& bytes) {
         std::string module;
         if (!catalog::exefs_module(l.resource, &module)) return catalog_sources.read(l, bytes);
-        auto it = images.find(module);
-        if (it == images.end()) {
+        auto it = images_.find(module);
+        if (it == images_.end()) {
             std::vector<u8> image;
             if (!hw_nso_image(module.c_str(), image)) hw_log("catalog: cannot read the game's %s module", module.c_str());
-            it = images.emplace(module, std::move(image)).first;
+            it = images_.emplace(module, std::move(image)).first;
         }
         const auto& image = it->second;
         if (l.offset > image.size() || l.size > image.size() - l.offset) return false;
         bytes.assign(image.begin() + (size_t)l.offset, image.begin() + (size_t)(l.offset + l.size));
         return true;
-    };
+    }
+    void clear() { images_.clear(); }
+private:
+    std::map<std::string, std::vector<u8>> images_;
+};
+
+// The catalog's compute programs: the code is read from the selected game (an ExeFS module image, or the RomFS),
+// checked, translated, and the pipelines created before the game runs.
+static void prepare_catalog_compute(const catalog::Catalog& cat, CatalogReader& reader) {
+    if (cat.compute.empty()) return;
+    auto read = [&](const catalog::Locator& l, std::vector<u8>& bytes) { return reader(l, bytes); };
     auto prepared = catalog::prepare_compute(
         cat, read, [](shader::Environment& env, const u32 local[3], u32 smem) { return compute_key(env, local, smem); },
         [](const catalog::Progress& p) {
@@ -1161,7 +1194,7 @@ static void prepare_catalog_compute(const catalog::Catalog& cat) {
             if (p.done == p.total)
                 hw_log("catalog: compute translation: %u resolved, %u unresolved of %u", p.resolved, p.unresolved, p.total);
         });
-    images.clear();
+    reader.clear();
     if (!prepared.empty()) static_cast<VkRenderer*>(renderer())->adopt_compute_programs(std::move(prepared));
 }
 
@@ -1209,8 +1242,9 @@ void prepare_pipeline_catalog() {
         if (status == catalog::Status::Ok && !catalog_debug_translation()) {
             hw_log("catalog: imported metadata scope=%s, %zu programs / %zu recipes; resolving fresh selected-game bytes",
                    cat.scope.c_str(), cat.programs.size(), cat.pipelines.size());
+            CatalogReader reader;  // graphics and compute share the module images
             auto cache = catalog::prepare(
-                cat, [](const catalog::Locator& l, std::vector<u8>& bytes) { return catalog_sources.read(l, bytes); },
+                cat, [&](const catalog::Locator& l, std::vector<u8>& bytes) { return reader(l, bytes); },
                 [](const catalog::Progress& p) {
                     prelaunch::preparation_frame("Preparing graphics programs from your game...", p.done, p.total);
                     if (p.done == p.total)
@@ -1241,13 +1275,13 @@ void prepare_pipeline_catalog() {
                 auto* target = static_cast<VkRenderer*>(renderer());
                 target->start_prewarm(std::move(cache), 0);
                 target->wait_catalog();
-                prepare_catalog_compute(cat);  // after the graphics: one thread creating pipelines at a time
+                prepare_catalog_compute(cat, reader);  // after the graphics: one thread creating pipelines at a time
                 prelaunch::preparation_frame(nullptr);
                 return;
             }
             hw_log("catalog: no resolvable recipes; normal private-cache/lazy fallback");
             start_private_pipeline_prewarm();
-            prepare_catalog_compute(cat);
+            prepare_catalog_compute(cat, reader);
             prelaunch::preparation_frame(nullptr);
             return;
         } else

@@ -110,6 +110,17 @@ class CatalogTest(unittest.TestCase):
                 with self.assertRaises(catalog.CatalogError):
                     catalog.parse(catalog.encode(make("a", [], [], computes=[bad])))
 
+    def test_graphics_stage_in_executable_module(self):
+        cat = make("menus", [program(1, "nx/shader/SM.spkg", 0), program(2, "exefs/main", 0x12f1330)],
+                   [(1, pipeline_key(2, 1))])
+        data = catalog.encode(cat)
+        self.assertEqual(struct.unpack_from("<I", data, 8)[0], 1)  # no format change for old runtimes
+        back = catalog.parse(data)
+        self.assertEqual([p["resources"] for p in back["programs"]], [["nx/shader/SM.spkg"], ["exefs/main"]])
+        self.assertRegex(catalog.describe(back), r" 1 programs from exefs/main\n")
+        with self.assertRaises(catalog.CatalogError):
+            catalog.parse(catalog.encode(make("a", [program(1, "exefs/unknown", 0)], [])))
+
     def test_shipped_catalog_is_valid_when_present(self):
         if catalog.CATALOG.is_file():
             cat = catalog.parse(catalog.CATALOG.read_bytes())

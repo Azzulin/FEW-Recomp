@@ -1,5 +1,31 @@
 # Estudo: shaders prontos antes de jogar (2026-11-27)
 
+## Estágios gráficos no `main` (2026-12-02)
+
+O levantamento de 01/12 achou 20 estágios gráficos usados na batalha longa e sem fonte no catálogo; 14 deles estão
+no `.rodata` do `main`, com o SPH inteiro. A gravação agora os procura nos módulos carregados quando a RomFS não os
+tem, e o catálogo os guarda como `exefs/main` (detalhes em [pipeline-cache.md](pipeline-cache.md)). Gravação nova da
+batalha longa: os 14 em `exefs/main`, nos mesmos deslocamentos do levantamento; ficaram de fora só os 6 esperados (o
+do `CNS.spkg` e os 5 montados em execução). Somada ao catálogo: **133 programas e 241 pipelines** (eram 125 e 215).
+
+Batalha longa no PC (RTX 3050 Laptop), caches do jogo apagados, mesmo executável, só trocando o catálogo:
+
+| | Catálogo v0.5.2 | Catálogo novo |
+|---|---|---|
+| Programas preparados antes do jogo | 125 de 125 | 133 de 133 |
+| Pipelines usados que vieram do catálogo | 181 | 198 |
+| Pipelines criados ao vivo (`new_records`) | 50 | 30 |
+| Quadros lentos até 290 s | 3 (127, 225, 174 ms) | 2 (128, 241 ms) |
+
+Os 30 que sobram são dos programas com um dos 6 estágios sem fonte e de rotas que nenhuma gravação passou.
+
+**Achado na mesma comparação:** na rodada com o catálogo antigo, aos 301 s, a batalha mostrou um efeito que as outras
+rodadas não mostraram (o roteiro não se repete exatamente) e criou **6 programas de compute fora do catálogo**:
+`0580b362e14ea42b` levou **10,9 s** (o mesmo dos 7,3 s no Deck, visto antes só no capítulo 2), `92ef78288e523aff`
+0,36 s, `1afb33d36fbadddd` 0,12 s, `01d5672591b7d170`, `f130d8e125a6acc2` e `c8388a7fed0aee5c`. Um quadro de 11,7 s. Só
+gravando uma rodada que passe por esse efeito eles entram no catálogo (o workgroup e a memória compartilhada vêm do
+despacho).
+
 ## Programas de compute dos efeitos (2026-12-01)
 
 As travadas de 1–10 s da #4 na primeira vez de um efeito eram programas de compute (os efeitos da batalha), e o
