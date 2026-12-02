@@ -90,6 +90,42 @@ e uma lista de chaves em `FEW_KEYS`, varre a RomFS da base inclusive `.gz`/zlib)
    resolved` com os 14 a mais e, numa rodada com caches limpos, os pipelines que faltam (eram 51) e os `skipped
    draws`. Depois, CHANGELOG, docs (`pipeline-cache.md`, `estudo-shaders.md`) e release só com o OK do dono.
 
+**Quem já tem o jogo gerado, e a versão japonesa** (pedido do dono em 01/12: todo jogador que gerar o jogo, ou que
+já tiver uma cópia gerada, precisa poder usar a ferramenta ou saber que tem de atualizar). Conferido no código:
+
+- **Gerar de novo funciona em todos os caminhos.** `gerar-few.ps1` (o Setup do Windows o chama; também no
+  `-SoBuild`), `tools/linux/few_build.py` (o `build-linux.sh` e o `prepare.py` do RecompLauncher o chamam) e
+  `gerar-deck.ps1` copiam `tools/pipeline_catalog/few-us-1.5.0.bin` como `pipeline_catalog.bin` para a pasta do
+  jogo a cada build. Um jogador da v0.5.2 ou mais nova tem o catálogo com os efeitos.
+- **Cópia já gerada: só atualizando.** Quem gerou antes da v0.5.0 não tem catálogo; quem gerou na v0.5.0/v0.5.1 tem
+  o catálogo sem os efeitos e um runtime que **recusa o schema 2 inteiro** (`decode` aceita só o 1). Copiar o
+  catálogo novo para uma pasta antiga, portanto, desliga o catálogo em vez de ajudar. O único caminho hoje é gerar
+  de novo com a release nova (Setup, `build-linux.sh` ou o RecompLauncher, que regera a cada release).
+- **Versão japonesa (#1): o catálogo não vale.** O runtime JP tem `kTitleId` = `0100EAE003A5A000`, o arquivo
+  publicado diz o título dos EUA, e `valid()` recusa (`cat.title != kTitleId`) antes de olhar qualquer programa. Os
+  scripts copiam o mesmo arquivo dos EUA para as duas versões. Os jogadores JP continuam com as travadas de primeira
+  vez.
+
+Acrescentar ao plano (depois dos passos 1–6, ou junto do passo 1 se o formato for mexido):
+
+7. **Catálogo também para a versão japonesa.** Como cada programa é conferido por SHA-256 e pela tradução antes de
+   ser usado, o título pode ser uma família (EUA e JP) em vez de um único: o que não bater na cópia JP vira
+   "unresolved", sem risco. Os programas da RomFS devem bater (mesmos arquivos de shader; não confirmado, não há
+   dump JP); os do `exefs/main` não, porque o executável JP muda os deslocamentos ("same code, moved in this
+   build"). Para estes, um recurso do preparo: se o deslocamento não bater, procurar os mesmos bytes (pelo SHA-256 e
+   pelos primeiros bytes) na imagem do módulo. Pedir a confirmação a quem tem o jogo JP (#1) depois de publicado.
+8. **Atualizar sem gerar tudo de novo, quando só o catálogo mudar.** Gravações novas (mais rotas) não mexem no
+   runtime: dar ao Setup e aos scripts um modo que só copia o catálogo para uma pasta já gerada (por exemplo
+   `gerar-few.ps1 -SoCatalogo`; no Setup, um botão ao lado de "build again"), conferindo antes que o runtime
+   daquela pasta entende o schema do arquivo (gravar a versão do runtime e o schema aceito num arquivo ao lado do
+   `few.exe`, ou ler o `hw_version`).
+9. **Compatibilidade para a frente:** o runtime aceitar um schema mais novo usando só as partes que conhece (seções
+   novas no fim do arquivo, ignoradas por quem não as entende), para que um catálogo futuro nunca desligue o
+   catálogo de uma versão anterior. Hoje o passo 1 não precisa disso (o v0.5.2 lê `exefs/` em estágio gráfico como
+   "unresolved"), mas qualquer campo novo precisaria.
+10. **GUIDE.md:** dizer em uma linha que as melhorias da lista de gráficos chegam ao gerar a versão nova (e, com o
+    item 8, pelo botão de atualizar a lista).
+
 Fora deste plano (escolhas que o dono não fez agora): gravar além do prólogo (precisa de alguém jogando com
 `HWDER_PIPELINE_CATALOG_RECORD`) e validar no Deck.
 
