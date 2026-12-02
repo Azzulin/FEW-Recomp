@@ -1,13 +1,99 @@
 # Handover — estado e próximos passos
 
-Atualizado em 2026-12-01. **Próxima sessão: comece por "Compute no catálogo"**, logo abaixo: código, gravação e
-testes unitários prontos, teste no PC ok e catálogo versionado atualizado (nada publicado); falta release com o OK
-do dono, teste no Deck e cobertura além do prólogo (ver "Falta"). Depois, "Congelamento das issues #2 e #4" e
-"Retomar aqui: issue #4". O estado geral (releases, issues, pendências) está em "Começar aqui (2026-11-26)"; o
-trabalho antigo no jogo, em "Retomar aqui (2026-11-16)". Leia antes de qualquer tarefa; atualize ao terminar uma
-sessão.
+Atualizado em 2026-12-01 (noite). **Próxima sessão: "Plano: shaders que o catálogo não acha"**, logo abaixo
+(levantamento feito, nada implementado). As prioridades do dono, nesta ordem: (1) projeto organizado com as releases
+(feito nesta sessão, ver "Estado atual"); (2) a ferramenta de pré-compilação pronta, no sentido escolhido por ele:
+**achar os shaders faltantes**; (3) no fim, um levantamento das issues de pedidos e bugs (#5 a #8), conferindo se
+de fato acontecem. Leia antes de qualquer tarefa; atualize ao terminar uma sessão. As seções mais abaixo são
+histórico (a "Começar aqui (2026-11-26)" está desatualizada em releases e issues; vale o "Estado atual").
 
-## Compute no catálogo: travadas dos efeitos na primeira vez (2026-11-29, em andamento, nada publicado)
+## Estado atual (2026-12-01)
+
+**Releases** (todas pelo workflow Release desde a v0.5.0; [releasing.md](releasing.md)):
+
+| Versão | Data | O quê |
+|---|---|---|
+| **v0.5.2** (Latest) | 2026-12-01 | Catálogo com os programas de compute dos efeitos (#4); `pipeline_cache.bin` salvo também quando só há compute novo |
+| v0.5.1 | 2026-11-29 | Congelamento depois de 20–40 min (#2, #4): handles sem o bit 30, condvar pegando o mutex num CAS |
+| v0.5.0 | 2026-11-27 | FEW Recomp Setup no Windows, catálogo de pipelines (shaders prontos antes de jogar), `aoc_dir` |
+| v0.4.0 | 2026-11-27 | Build ~3x mais rápido, janela de progresso |
+| v0.3.0 | 2026-11-27 | Correções das #1, #2, #3; pacotes do RecompLauncher |
+
+A `main` está no commit da v0.5.2 mais o commit desta organização (handover e `## Unreleased` reaberto no
+CHANGELOG, ainda vazio). A cópia local (zip, sem git) bate com a `main`, **exceto** o botão "Quit to desktop" da
+#8, que existe só nela: `runtime/src/gpu/overlay.cpp` (botão no rodapé do menu e confirmação),
+`runtime/src/gpu/display.cpp/.h` (`display::request_quit()`: `WM_CLOSE` no Windows, `SDL_EVENT_QUIT` no Linux).
+Compila; o botão e a confirmação aparecem (testado com cliques por mensagem do Windows na janela fora da tela: a
+área do cliente é 1024×576, a captura é 1280×720, então as coordenadas da captura vezes 0,8); **o clique em "Quit"
+não chegou a fechar o jogo no teste** e o dono pediu para parar (não é prioridade). Não publicar sem terminar esse
+teste.
+
+**Issues** (conferidas em 2026-12-01):
+
+| Issue | Tipo | Estado |
+|---|---|---|
+| #1 versão japonesa | pedido | Funciona desde a v0.3.0 (testador confirmou). Pediu DualSense (o SDL3 já suporta); sem resposta dele |
+| #2 crash/congelamento (Windows) | bug | Corrigido na v0.5.1 e respondido; esperando o retorno |
+| #4 travadas no Deck | bug | v0.5.1 (congelamento) e v0.5.2 (paradas de primeira vez dos efeitos do prólogo), respondida em 01/12 pedindo teste no Deck |
+| #5 tela cinza ao recusar pular cutscene (Fedora) | bug | Sem resposta. Tentativa de reproduzir em 01/12 interrompida: o roteiro de jogo novo precisa de LEFT+A até ~50 s (confirmações do save) antes da cutscene |
+| #6 resolução interna 1440p/4K | pedido | Sem resposta. A escala está travada em 1x (`res_scale_allowed`, item 5 de "Pendências, por prioridade"): passes de compute não suportam alvos escalados |
+| #7 DLSS/FSR/FG | pedido | Sem resposta nem análise |
+| #8 sair para a área de trabalho | pedido | Implementado só localmente (acima), sem resposta na issue |
+
+## Plano: shaders que o catálogo não acha (levantamento de 2026-12-01, nada implementado)
+
+**Medição** (batalha longa, caches limpos, sem catálogo, `HWDER_PIPELINE_CATALOG_RECORD=survey` e
+`HWDER_DUMP_SHADERS=1`; log copiado para `build/survey-hwder.log`, chaves em `build/unresolved-keys.txt`): a batalha
+usou **133 programas gráficos e 241 pipelines**; a gravação pegou **119 programas e 190 pipelines** (mais os 12
+compute do `main`). Dos 172 estágios gráficos traduzidos, 152 foram localizados e **20 ficaram "unresolved"**; não
+houve par VertexA nem estágio recusado por `catalog_safe` (os dois casos que o gravador pula **sem log**, em
+`get_shader`). Faltam então 14 programas e 51 pipelines. Os 3 compute pequenos da RomFS também não entram (compilam
+rápido; não são o foco).
+
+**Onde estão os 20** (buscas em `build/shadertest/`, refazíveis com o Python do toolchain: `find_exefs.py <repo>
+<pasta dos dumps> <arquivo de chaves>` descomprime os NSO do
+`data/update/exefs` e procura SPH+código; `find_gfx.py` é o `build/shadertest/find_cs2.py` adaptado para `.vs/.fs`
+e uma lista de chaves em `FEW_KEYS`, varre a RomFS da base inclusive `.gz`/zlib):
+
+- **14 estão no executável `main`**, com o SPH inteiro, no mesmo bloco de `.rodata`: `080df529` +0x12f1330,
+  `09461e7e` +0x12ebb30, `150925be` +0x11ae3d4, `1b5fb762` +0x12efb30, `26c58eac` +0x12ece30, `2ae1c22c` +0x12efc30,
+  `624672df` +0x12ef730, `7e2c13a8` +0x12f0430, `885709b2` +0x12eb030, `9baf167c` +0x12eba30, `ba69bc90` +0x12f0830,
+  `cd6b4fed` +0x12ec930, `db6db87f` +0x12ecb30, `ec7ced9e` +0x12ee130 (deslocamentos na imagem em memória do módulo,
+  como os do compute). Vários aparecem aos 7 s (telas iniciais e menus) e outros na batalha.
+- **1 está num pacote já indexado com outro SPH:** o código de `3f42acccf0d791b8` está em `nx/shader/CNS.spkg`
+  (+0x3fc2 e +0x9742), mas os bytes antes do código não batem com o SPH que o jogo envia à GPU. O jogo deve
+  ajustar o cabeçalho em execução, e a identidade (SPH + código, SHA-256) falha.
+- **5 não estão em lugar nenhum** dos procurados (RomFS da base, ExeFS, patch do update): `03820f4d`, `5ba78365`,
+  `c43335f6`, `df66435c`, `e0e327a8`. Provavelmente montados ou alterados em execução. São pequenos (152–288 bytes
+  de código).
+
+**Plano (próxima sessão, em ordem):**
+
+1. **Estágios gráficos no ExeFS** (cobre 14 dos 20): o `Locator` dos estágios passa a aceitar `exefs/<módulo>`
+   (como o compute). Na gravação (`get_shader`), quando `catalog_sources.locate` falhar, procurar SPH+código nas
+   imagens dos módulos carregados (o mesmo Boyer-Moore do `record_catalog_compute`; dá para extrair uma função
+   comum). No preparo, o leitor do `prepare()` usa o mesmo leitor do `prepare_catalog_compute` (imagem do módulo por
+   `hw_nso_image`, lida uma vez). `valid()` aceita `exefs/` nos estágios só com módulo conhecido. Sem mudar o
+   formato nem a época: um runtime antigo (v0.5.2) que ler esse catálogo só vê esses programas como "unresolved".
+   Conferir que o `source_identity` vale para os bytes do `main` (o SPH está lá inteiro).
+2. **Log dos casos pulados em silêncio** (VertexA e `catalog_safe`), para que outras rotas não escondam faltas.
+3. **O `CNS.spkg` com SPH diferente** (1 programa): comparar o SPH do arquivo com o enviado à GPU
+   (`shader_3f42acccf0d791b8.fs.bin` contra `CNS.spkg`+0x3fc2-0x50). Se a diferença for fixa e conhecida (um campo
+   que o jogo preenche), guardar no catálogo o SPH do arquivo mais o ajuste; senão, deixar de fora.
+4. **Os 5 montados em execução:** procurar no `main` quem os escreve (por exemplo, partes do código em `.rodata`
+   com outro SPH ou instruções trocadas). Se forem gerados, não dá para localizá-los numa fonte e o catálogo não os
+   cobre; o `pipeline_warmup.bin` de cada jogador já os guarda depois da primeira vez. Medir antes quanto custam
+   (são pequenos: provavelmente poucos ms).
+5. **Testes:** sintéticos de ida e volta e recusas com `exefs/` em estágio gráfico; `catalog.py` (`info` lista os
+   programas gráficos do `main`).
+6. **Validação:** gravar a batalha longa de novo, somar (`catalog.py merge`), conferir `local translation: N
+   resolved` com os 14 a mais e, numa rodada com caches limpos, os pipelines que faltam (eram 51) e os `skipped
+   draws`. Depois, CHANGELOG, docs (`pipeline-cache.md`, `estudo-shaders.md`) e release só com o OK do dono.
+
+Fora deste plano (escolhas que o dono não fez agora): gravar além do prólogo (precisa de alguém jogando com
+`HWDER_PIPELINE_CATALOG_RECORD`) e validar no Deck.
+
+## Compute no catálogo: travadas dos efeitos na primeira vez (2026-11-29; publicado na v0.5.2)
 
 Pedido do dono: "prossiga com o retorno e a ferramenta de shaders". **Retorno das issues (conferido em 29/11 pela
 API pública):** nada novo. Nas #2 e #4, as últimas mensagens são as nossas respostas da v0.5.1; a #1 está parada
@@ -138,10 +224,9 @@ conferido pelo `catalog.py check`; também copiado para `Jogar no PC`), `docs/pi
 `docs/estudo-shaders.md`, `## Unreleased` no `CHANGELOG.md` e a exceção do `AGENTS.md` dizendo "arquivo da RomFS ou
 módulo do ExeFS".
 
-1. **Release v0.5.2 (pedida pelo dono em 01/12):** commit na `main` e tag `v0.5.2`; o workflow Release cria o
-   rascunho. Falta o dono conferir e publicar o rascunho e, **só depois de publicado**, a resposta na #4 sobre as
-   paradas de primeira vez dos efeitos do prólogo, pedindo teste no Deck: o preparo, o tempo da abertura e a ausência
-   das paradas de 4 s na primeira batalha. Depois, `## Unreleased` de volta no CHANGELOG.
+1. **Feito em 01/12:** release v0.5.2 publicada (rascunho conferido: checksums, catálogo novo no zip e no tarball)
+   e resposta na #4 pedindo teste no Deck (o preparo, o tempo da abertura, as paradas de 4 s na primeira batalha);
+   `## Unreleased` reaberto no CHANGELOG.
 2. **Cobertura:** os programas lentos do log do Deck que não aparecem no prólogo (`0580b362e14ea42b` 7,3 s,
    `f130d8e125a6acc2`, `01d5672591b7d170`, do capítulo 2) precisam de gravações mais adiante no jogo, somadas com o
    `catalog.py merge`. Os roteiros de `tools/input` não passam do prólogo: o caminho é o dono jogar com

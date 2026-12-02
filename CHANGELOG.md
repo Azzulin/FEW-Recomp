@@ -1,5 +1,7 @@
 # Changelog
 
+## Unreleased
+
 ## FEW Recomp v0.5.2 (2026-12-01)
 
 - **Fewer freezes the first time a battle effect appears** (#4). The battle effects use a few very large graphics
