@@ -14,7 +14,15 @@
             "nsp"
           ]
         }
-      ]
+      ],
+      "check": {
+        "ids": [
+          "0100F15003E64000",
+          "0100EAE003A5A000",
+          "0100F15003E64800",
+          "0100EAE003A5A800"
+        ]
+      }
     },
     {
       "id": "update",
@@ -108,7 +116,14 @@
       "id": "keys",
       "label": "prod.keys from your own console",
       "role": "key",
-      "shared": "switch.prod-keys"
+      "formats": [
+        {
+          "type": "file",
+          "extensions": [
+            "keys"
+          ]
+        }
+      ]
     }
   ],
   "prepare": {
