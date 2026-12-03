@@ -111,6 +111,18 @@ class ToolsFolderTest(unittest.TestCase):
         self.assertLessEqual(len(tools) + 1 + budget, limit)
 
 
+class LinuxModsTest(unittest.TestCase):
+    def test_mods_folder_follows_data_under_the_launcher(self):
+        sys.path.insert(0, str(manifest.ROOT / "tools" / "linux"))
+        import few_build
+        with tempfile.TemporaryDirectory() as tmp:
+            game, data = Path(tmp) / "FireEmblemWarriors", Path(tmp) / "recompdata"
+            env = {"RECOMPLAUNCHER": "1", "RECOMPLAUNCHER_DATA": str(data)}
+            self.assertEqual(Path(few_build.launcher_settings(game, env)["mods_dir"]), Path("..", "recompdata", "mods"))
+            self.assertEqual(few_build.launcher_settings(game, {"RECOMPLAUNCHER_DATA": str(data)}), {})
+            self.assertEqual(few_build.launcher_settings(game, {}), {})
+
+
 class SkipTest(unittest.TestCase):
     def test_already_built(self):
         with tempfile.TemporaryDirectory() as tmp:

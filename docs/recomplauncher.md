@@ -31,7 +31,9 @@ Linux rodaria pelo Proton.
   `progress 1 Already built`. O carimbo é apagado antes do build e escrito só no fim.
 - **Nada fora de `{install}` e `{data}`** (regra do launcher): as ferramentas ficam nas pastas do jogo e saem com ele
   ao desinstalar; a trava do build (`tools/build_lock.py`) fica em `{data}/cache/build.lock`, uma por jogo, em vez
-  de `%LOCALAPPDATA%\hwder` ou `~/.local/state/hwder`. Fora do launcher nada muda.
+  de `%LOCALAPPDATA%\hwder` ou `~/.local/state/hwder`; no Linux, os mods ficam em `{data}/mods` (o
+  `few_build.py` grava `mods_dir=../recompdata/mods` no `hwder_settings.ini`, relativo como o `save_dir=save`) em vez
+  de `~/.local/share/HWDER/mods`. No Windows os mods já ficam em `Jogar no PC\mods`. Fora do launcher nada muda.
 - **Ferramentas**: no Linux, em `{data}/cache/tools` (`RECOMPLAUNCHER_DATA`). No Windows, numa pasta curta em
   `{data}`: `{data}\cache\t` se couber, senão `{data}\t` (o `prepare.ps1` passa `-ToolsData`; sob o launcher o
   `gerar-few.ps1` para sem ele, nunca procura nem instala em `%LOCALAPPDATA%`). O toolchain cria arquivos até
