@@ -10,6 +10,8 @@ its memory image); a catalog without them is still schema 1.
     python tools/pipeline_catalog/catalog.py info  <catalog>...
     python tools/pipeline_catalog/catalog.py merge <out> <catalog>...   union of recordings (same build ABI and game)
     python tools/pipeline_catalog/catalog.py check <catalog>            exit 1 if it is not a valid catalog
+    python tools/pipeline_catalog/catalog.py from-amd <out> <catalog>   a recording made on an AMD GPU (Steam Deck),
+                                                                         with its depth format made portable
 
 Recording: run the game with HWDER_PIPELINE_CATALOG_RECORD=<what this run covers>; it writes pipeline_catalog.bin in
 its folder. Each run replaces that file, so merge the runs into the shipped catalog (CATALOG below), which the build
@@ -30,6 +32,8 @@ MAX_PROGRAMS = 512         # warmup::kMaxPrograms
 MAX_PIPELINES = 8192       # warmup::kMaxPipelines
 MAX_COMPUTE = 512          # catalog::kMaxComputePrograms
 MAX_SCOPE = 128
+DEPTH_WORD = 10            # PipelineKey: program (2 words), color_formats[8], then depth_format
+D24S8, D32S8 = 129, 130    # VK_FORMAT_D24_UNORM_S8_UINT, VK_FORMAT_D32_SFLOAT_S8_UINT
 EXEFS_MODULES = ("rtld", "main", "subsdk0", "subsdk1", "subsdk2", "subsdk3", "sdk")  # catalog::exefs_module
 
 
@@ -210,6 +214,24 @@ def merge(catalogs):
             "programs": programs, "pipelines": pipelines, "compute": compute}
 
 
+def from_amd(cat):
+    """A recording made on a GPU without D24S8 depth (AMD, the Steam Deck): the runtime drew the game's D24S8 depth
+    as D32S8 there (host_depth_format), so its keys say D32S8 and would never match on NVIDIA or Intel. Writes D24S8
+    back; the importer turns it into D32S8 again wherever D24S8 is missing, so the result works on every GPU. A
+    pipeline whose depth really was D32S8 becomes a D24S8 one: on AMD it is still the same pipeline, elsewhere it is
+    prepared for nothing and the game creates the real one when it draws (cost, never a wrong picture). Recordings on
+    NVIDIA had no D32S8 depth at all (0 of 248 pipelines, 2026-12-03)."""
+    pipelines, seen, changed = [], set(), 0
+    for index, key in cat["pipelines"]:
+        if struct.unpack_from("<I", key, DEPTH_WORD * 4)[0] == D32S8:
+            key = key[:DEPTH_WORD * 4] + struct.pack("<I", D24S8) + key[DEPTH_WORD * 4 + 4:]
+            changed += 1
+        if (index, key) not in seen:
+            seen.add((index, key))
+            pipelines.append((index, key))
+    return dict(cat, pipelines=pipelines), changed
+
+
 def describe(cat):
     files = collections.Counter(res for p in cat["programs"] for res in set(p["resources"]))
     lines = [f"scope {cat['scope']!r}, title {cat['title']:016X}, game version {cat['version']}, "
@@ -232,6 +254,12 @@ def main(argv):
         merged = merge([parse(Path(p).read_bytes()) for p in argv[2:]])
         Path(argv[1]).write_bytes(encode(merged))
         print(describe(merged))
+        return 0
+    if len(argv) == 3 and argv[0] == "from-amd":
+        portable, changed = from_amd(parse(Path(argv[2]).read_bytes()))
+        Path(argv[1]).write_bytes(encode(portable))
+        print(f"{changed} pipelines moved from D32S8 to D24S8 depth")
+        print(describe(portable))
         return 0
     if len(argv) == 2 and argv[0] == "check":
         parse(Path(argv[1]).read_bytes())

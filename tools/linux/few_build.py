@@ -470,6 +470,10 @@ def publish(exe, out_dir, base, keys, update_dir, deck):
     launcher = out_dir / "few-steam.sh"
     launcher.write_text(LAUNCHER, encoding="utf-8")
     os.chmod(launcher, 0o755)
+    # Optional: playing while recording the pipeline catalog (a Steam launch option; see the file).
+    recorder = out_dir / "few-record.sh"
+    shutil.copyfile(TOOLS / "linux" / "few-record.sh", recorder)
+    os.chmod(recorder, 0o755)
     # The pipeline catalog (tools/pipeline_catalog): with it the game prepares, before its first frame, the graphics
     # it would otherwise compile in the middle of a battle. Metadata only; the code comes from the player's game.
     catalog = TOOLS / "pipeline_catalog" / "few-us-1.5.0.bin"
@@ -565,7 +569,7 @@ def main(argv=None):
         exe = compile_game(python, env, jobs, march)
         step(f"Game folder: {out_dir}", "finish")
         publish(exe, out_dir, base, keys, update_dir, deck)
-        info("few, few-steam.sh, hwder_settings.ini" + (", hwder_env.txt" if deck else "") + ", save/")
+        info("few, few-steam.sh, few-record.sh, hwder_settings.ini" + (", hwder_env.txt" if deck else "") + ", save/")
         if a.steam is not False:
             step("Steam shortcut")
             build_events.emit("progress", id="finish", fraction=-1,

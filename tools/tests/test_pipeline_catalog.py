@@ -121,6 +121,20 @@ class CatalogTest(unittest.TestCase):
         with self.assertRaises(catalog.CatalogError):
             catalog.parse(catalog.encode(make("a", [program(1, "exefs/unknown", 0)], [])))
 
+    def test_amd_recording_gets_portable_depth(self):
+        def with_depth(state, depth):
+            key = bytearray(pipeline_key(1, state))
+            struct.pack_into("<I", key, catalog.DEPTH_WORD * 4, depth)
+            return bytes(key)
+        pipes = [(0, with_depth(1, catalog.D32S8)), (0, with_depth(1, catalog.D24S8)), (0, with_depth(2, 126)),
+                 (0, with_depth(3, catalog.D32S8))]
+        deck = make("deck", [program(1, "nx/shader/SM.spkg", 0)], pipes)
+        portable, changed = catalog.from_amd(catalog.parse(catalog.encode(deck)))
+        self.assertEqual(changed, 2)
+        self.assertEqual([k for _, k in portable["pipelines"]],  # the first two became the same pipeline
+                         [with_depth(1, catalog.D24S8), with_depth(2, 126), with_depth(3, catalog.D24S8)])
+        catalog.parse(catalog.encode(portable))
+
     def test_shipped_catalog_is_valid_when_present(self):
         if catalog.CATALOG.is_file():
             cat = catalog.parse(catalog.CATALOG.read_bytes())

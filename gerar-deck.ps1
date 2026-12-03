@@ -96,6 +96,8 @@ Copy-Item -LiteralPath (Join-Path $root 'tools\steam_shortcut.py'), (Join-Path $
 # Catálogo de pipelines (tools\pipeline_catalog): gráficos preparados antes do primeiro quadro. Só metadados.
 $catalog = Join-Path $root 'tools\pipeline_catalog\few-us-1.5.0.bin'
 if (Test-Path -LiteralPath $catalog) { Copy-Item -LiteralPath $catalog -Destination "$out\pipeline_catalog.bin" -Force }
+# Opcional: jogar gravando o catálogo (opção de inicialização da Steam; ver o arquivo). Fim de linha LF.
+WriteLF "$out\few-record.sh" (Get-Content -Raw -LiteralPath (Join-Path $root 'tools\linux\few-record.sh'))
 
 # 3. ajustes do Deck: caminhos relativos à pasta do jogo (o few entra nela ao iniciar).
 #    A escala de resolução fica em 1x neste jogo (texture_cache.cpp), então não entra aqui.
@@ -152,7 +154,7 @@ cd "$DIR"
 ls ./*.nsp >/dev/null 2>&1 || echo "WARNING: no .nsp in this folder."
 [ -f prod.keys ] || echo "WARNING: prod.keys is missing from this folder."
 [ -f update/romfs.patch ] || echo "WARNING: the update folder is missing (the game needs update 1.5.0)."
-chmod +x few few-steam.sh
+chmod +x few few-steam.sh few-record.sh
 [ -x few ] || { echo "ERROR: this drive cannot hold executable files (exFAT/FAT?). Use internal storage or an ext4 card."; exit 1; }
 mkdir -p save
 echo "game folder: $DIR"

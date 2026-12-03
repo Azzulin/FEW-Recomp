@@ -19,7 +19,7 @@ caminho de sempre (compilado na hora e guardado no `pipeline_warmup.bin`). Estud
   programa é traduzido de novo e só entra se o resultado for igual ao gravado (`expected_translation`); mudar o
   tradutor custa cobertura, nunca correção. Mude a época se o formato ou o sentido de um campo mudar.
 - **Outra GPU:** as chaves guardam o formato Vulkan do render target. Na importação, `attachment_format_for_this_gpu()`
-  troca D24S8 por D32S8 onde a GPU não tem D24S8 (AMD, Steam Deck). Grave em NVIDIA ou Intel (que têm D24S8).
+  troca D24S8 por D32S8 onde a GPU não tem D24S8 (AMD, Steam Deck). Uma gravação feita em AMD (Steam Deck) tem D32S8 nas chaves: passe-a por `catalog.py from-amd <saída> <gravação>` antes do merge (volta a D24S8; vale em toda GPU).
 - **Gravar e somar:** cada rodada com `HWDER_PIPELINE_CATALOG_RECORD=<escopo>` substitui o `pipeline_catalog.bin` da
   pasta (sem um catálogo lá, para não importar). Some as rodadas com
   `python tools/pipeline_catalog/catalog.py merge tools/pipeline_catalog/few-us-1.5.0.bin <atual> <novas>...` e veja o

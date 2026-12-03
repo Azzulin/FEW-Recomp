@@ -293,6 +293,12 @@ Debug switches for advanced users: [docs/environment-variables.md](docs/environm
 `hwder_env.txt` file in the game folder (`NAME=VALUE`, one per line); the Deck build has one with
 `HWDER_FRAME_OVERLAP=1`.
 
+**Recording graphics for the project (optional, Linux and Deck).** The game folder has `few-record.sh`: with it as
+the Steam launch option (`"/path/to/FireEmblemWarriors/few-record.sh" %command%`), each session records which
+graphics the game prepared, into `recordings/` (references into your game files only, no game data). Those files
+help grow `pipeline_catalog.bin` for parts of the game not covered yet. While recording, the game prepares new
+graphics the first time they appear (short stutters are expected); remove the launch option to play normally.
+
 ## 7. Updating to a newer version
 
 Get the new source over the old one (`git pull`, or extract the new archive into the same folder, replacing files)

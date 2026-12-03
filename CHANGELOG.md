@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+## FEW Recomp v0.5.5 (2026-12-03)
+
+- **Help grow the list of graphics prepared before the game starts** (Linux and Steam Deck, optional). The game
+  folder now has `few-record.sh`. Set it as the game's launch option in Steam
+  (`"/path/to/FireEmblemWarriors/few-record.sh" %command%`) and every session records which graphics the game
+  prepared, into the `recordings/` folder. Recordings hold only references into your own game files, never game data.
+  They let later versions prepare, on the loading screen, the graphics of chapters that still stutter the first
+  time. While recording, new graphics are prepared when they first appear, so short stutters are expected; remove
+  the launch option to play normally. Nothing changes for anyone who does not use it.
+- Recordings made on the Steam Deck can now be added to the list used on every PC. The Deck's GPU stores the game's
+  depth buffer in another format, so its recordings did not match other GPUs until converted.
+
 ## FEW Recomp v0.5.4 (2026-12-02)
 
 - **The last large battle effect is ready before the game starts** (#4). One effect seen in longer battles used a

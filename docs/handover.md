@@ -1,15 +1,54 @@
 # Handover — estado e próximos passos
 
-Atualizado em 2026-12-02 (noite). **Plano "shaders que o catálogo não acha" concluído nas rotas gravadas:** o
+Atualizado em 2026-12-03. **Plano "shaders que o catálogo não acha" concluído nas rotas gravadas:** o
 `0580b362…` (último efeito grande da batalha longa) foi gravado e saiu na **v0.5.4**, com o instalador testado de
-ponta a ponta antes de publicar (ver "Instalador ... testado"). O que sobra da ferramenta são os itens 7 a 10 do plano
-(versão japonesa, atualizar só o catálogo, compatibilidade para a frente, linha no GUIDE) e gravar além do prólogo.
-O botão "Quit to desktop" (#8) continua só na cópia local (`display.cpp/.h`, `overlay.cpp`), fora das releases; o dono
-disse em 02/12 que não quer gastar tempo com ele. As prioridades do dono, nesta ordem: (1) projeto organizado com as
-releases; (2) a ferramenta de pré-compilação pronta (**achar os shaders faltantes**); (3) no fim, um levantamento
-das issues de pedidos e bugs (#5 a #8), conferindo se de fato acontecem. Leia antes de qualquer tarefa; atualize ao
-terminar uma sessão. As seções mais abaixo são histórico (a "Começar aqui (2026-11-26)" está desatualizada em
-releases e issues; vale o "Estado atual").
+ponta a ponta antes de publicar (ver "Instalador ... testado").
+
+**Decisões do dono em 2026-12-03:** os itens 7 a 10 do plano (catálogo para a versão japonesa, atualizar só o
+catálogo, compatibilidade para a frente, linha no GUIDE) foram **descartados**: quem quiser a ferramenta gera o jogo
+com a última versão. A próxima frente é **gravar além do prólogo**: o próprio dono joga gravando. O botão "Quit to
+desktop" (#8) continua só na cópia local (`display.cpp/.h`, `overlay.cpp`), fora das releases, e **não é
+prioridade**.
+
+**Gravar jogando (preparado em 03/12):** `Jogar no PC\Jogar gravando.bat` chama
+`build\scripts-gravacao\jogar-gravando.ps1 [-Nome <escopo>]`. Tira de lado o `pipeline_catalog.bin` da pasta (gravar
+com ele importaria a lista e o arquivo seria sobrescrito), abre o `few.exe` com
+`HWDER_PIPELINE_CATALOG_RECORD=<escopo>` (padrão `jogo-AAAAMMDD-HHmm`), e ao fechar o jogo move a gravação para
+`build\gravacoes\<escopo>.bin`, copia o `hwder.log` ao lado e devolve o catálogo publicado (se uma sessão anterior
+foi interrompida, devolve antes de começar). O jogo salva a gravação a cada 600 quadros. Gravar na NVIDIA deste PC
+(tem D24S8). Depois de jogar: `catalog.py merge` das gravações com `tools/pipeline_catalog/few-us-1.5.0.bin`,
+`catalog.py info`, conferir a frio (`build/scripts-gravacao/cold-candidate.ps1`) e release só com o OK do dono. O
+`Jogar no PC\pipeline_catalog.bin` foi atualizado para o da v0.5.4 (estava o de antes da v0.5.3).
+
+**O dono vai gravar sobretudo no Steam Deck (v0.5.5, 03/12).** `tools/linux/few-record.sh` vai para a pasta do jogo
+pelo `few_build.py` (`publish`, modo 755; `build-linux.sh` e RecompLauncher) e pelo `gerar-deck.ps1` (LF, `chmod`).
+Uso: opções de inicialização do atalho da Steam `"<pasta>/few-record.sh" %command%` (sem `%command%` abre `./few`).
+Tira o `pipeline_catalog.bin` de lado, grava com `HWDER_PIPELINE_CATALOG_RECORD=deck-AAAAMMDD-HHMMSS` (`linux-…` fora
+do Deck) e, ao fechar, guarda gravação e log em `<pasta>/recordings/` e devolve o catálogo; se a Steam matar o jogo
+antes ("Sair do jogo"), a sessão seguinte guarda a sobra como `recordings/recovered-*.bin`. Testado no WSL: `publish`
+com um `few` falso (arquivo copiado, 755, sem CR, catálogo publicado), sessão normal e sessão morta. Não testado no
+Deck. O Deck precisa gerar o jogo de novo com a v0.5.5 (a gravação de compute e dos estágios do `main` exige v0.5.3+).
+GUIDE (seção 6) e CHANGELOG explicam. **Quando o dono trouxer as gravações:** `catalog.py from-amd` em cada uma do
+Deck, `catalog.py merge` com `tools/pipeline_catalog/few-us-1.5.0.bin`, `info`, conferir a frio no PC
+(`cold-candidate.ps1`) e release só com o OK do dono.
+**Gravação do Deck não serve direto no PC:** o RADV não tem D24S8, o runtime desenha a profundidade D24S8 do jogo
+como D32S8 (`host_depth_format`) e é isso que vai na chave do pipeline; a importação só converte D24S8→D32S8. Antes
+do merge, passar cada gravação do Deck por `catalog.py from-amd <saída> <gravação>` (novo em 03/12, com teste:
+D32S8→D24S8 na chave, sem repetir). Nas gravações da NVIDIA não há nenhum D32S8 de verdade (0 de 248). A tradução dos
+shaders não depende da GPU (`shader::Options` só tem flip/depth/tonemap), e os formatos de vértice de 3 componentes,
+o outro ponto que muda com a GPU, não aparecem no catálogo.
+
+**Tamanhos (pergunta do dono, 03/12):** gravação por sessão ~0,3 MB (o catálogo inteiro da v0.5.4 tem 264 KB; teto
+do formato ~7,7 MB: 512 programas, 8.192 pipelines de 920 bytes); log por sessão dezenas a centenas de KB. Os
+caches privados que o jogo já mantinha não mudam com a gravação: `pipeline_warmup.bin` com teto de 64 MB
+(`kMaxFileBytes`; 12,6 MB depois da batalha longa), `pipeline_cache.bin` sem teto no código, mas regravado inteiro
+com o conteúdo do cache do driver (11,6 MB na NVIDIA depois da batalha longa; ~4,4 MB no Deck numa batalha); o cache
+em disco do Mesa no Deck tem o limite do próprio Mesa.
+
+As prioridades do dono, nesta ordem: (1) projeto organizado com as releases; (2) a ferramenta de pré-compilação
+pronta (agora: gravações além do prólogo); (3) no fim, um levantamento das issues de pedidos e bugs (#5 a #8),
+conferindo se de fato acontecem. Leia antes de qualquer tarefa; atualize ao terminar uma sessão. As seções mais
+abaixo são histórico (a "Começar aqui (2026-11-26)" está desatualizada em releases e issues; vale o "Estado atual").
 
 ## Estado atual (2026-12-01)
 
@@ -17,7 +56,8 @@ releases e issues; vale o "Estado atual").
 
 | Versão | Data | O quê |
 |---|---|---|
-| **v0.5.4** (Latest) | 2026-12-02 | Catálogo com o último efeito grande da batalha longa, `0580b362…` (135/248/17) |
+| **v0.5.5** (Latest) | 2026-12-03 | `few-record.sh` na pasta do jogo no Linux/Deck (jogar gravando pela opção de inicialização da Steam); `catalog.py from-amd` |
+| v0.5.4 | 2026-12-02 | Catálogo com o último efeito grande da batalha longa, `0580b362…` (135/248/17) |
 | v0.5.3 | 2026-12-02 | Catálogo com os estágios gráficos do `main` e 4 compute a mais dos efeitos (134/244/16); gravação diz por que deixou cada shader de fora; compute lido até 1 MB |
 | v0.5.2 | 2026-12-01 | Catálogo com os programas de compute dos efeitos (#4); `pipeline_cache.bin` salvo também quando só há compute novo |
 | v0.5.1 | 2026-11-29 | Congelamento depois de 20–40 min (#2, #4): handles sem o bit 30, condvar pegando o mutex num CAS |
@@ -188,7 +228,7 @@ já tiver uma cópia gerada, precisa poder usar a ferramenta ou saber que tem de
   scripts copiam o mesmo arquivo dos EUA para as duas versões. Os jogadores JP continuam com as travadas de primeira
   vez.
 
-Acrescentar ao plano (depois dos passos 1–6, ou junto do passo 1 se o formato for mexido):
+**Itens 7 a 10 descartados pelo dono em 2026-12-03** (mantidos abaixo só como registro):
 
 7. **Catálogo também para a versão japonesa.** Como cada programa é conferido por SHA-256 e pela tradução antes de
    ser usado, o título pode ser uma família (EUA e JP) em vez de um único: o que não bater na cópia JP vira
