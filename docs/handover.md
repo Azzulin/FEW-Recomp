@@ -1,7 +1,8 @@
 # Handover — estado e próximos passos
 
 Atualizado em 2026-12-02. **Em andamento: "Plano: shaders que o catálogo não acha"**, logo abaixo (passos 1
-a 4 encerrados em 02/12; o 1 na `main`, o 2 só na cópia local, o 3 e o 4 só documentação; próximo: terminar a gravação do "Achado novo"). As prioridades do dono, nesta ordem: (1) projeto organizado com as releases
+a 4 encerrados em 02/12 e publicados na **v0.5.3**; próximo: gravar o `0580b362…` do "Achado novo", que ficou de fora).
+O botão "Quit to desktop" (#8) continua só na cópia local (`display.cpp/.h`, `overlay.cpp`), fora da v0.5.3. As prioridades do dono, nesta ordem: (1) projeto organizado com as releases
 (feito nesta sessão, ver "Estado atual"); (2) a ferramenta de pré-compilação pronta, no sentido escolhido por ele:
 **achar os shaders faltantes**; (3) no fim, um levantamento das issues de pedidos e bugs (#5 a #8), conferindo se
 de fato acontecem. Leia antes de qualquer tarefa; atualize ao terminar uma sessão. As seções mais abaixo são
@@ -13,7 +14,8 @@ histórico (a "Começar aqui (2026-11-26)" está desatualizada em releases e iss
 
 | Versão | Data | O quê |
 |---|---|---|
-| **v0.5.2** (Latest) | 2026-12-01 | Catálogo com os programas de compute dos efeitos (#4); `pipeline_cache.bin` salvo também quando só há compute novo |
+| **v0.5.3** (Latest) | 2026-12-02 | Catálogo com os estágios gráficos do `main` e 4 compute a mais dos efeitos (134/244/16); gravação diz por que deixou cada shader de fora; compute lido até 1 MB |
+| v0.5.2 | 2026-12-01 | Catálogo com os programas de compute dos efeitos (#4); `pipeline_cache.bin` salvo também quando só há compute novo |
 | v0.5.1 | 2026-11-29 | Congelamento depois de 20–40 min (#2, #4): handles sem o bit 30, condvar pegando o mutex num CAS |
 | v0.5.0 | 2026-11-27 | FEW Recomp Setup no Windows, catálogo de pipelines (shaders prontos antes de jogar), `aoc_dir` |
 | v0.4.0 | 2026-11-27 | Build ~3x mais rápido, janela de progresso |
@@ -67,7 +69,7 @@ catálogo**; um deles (`0580b362e14ea42b`) compila em 10,9 s a frio no PC (7,3 s
 por ele (repetir a batalha longa gravando até o log mostrar `catalog: compute program 0580b362… at exefs/main`) e
 somar. Detalhes em [estudo-shaders.md](estudo-shaders.md).
 
-**Gravação do "Achado novo" (2026-12-02, em andamento, só na cópia local).** São **5 programas, não 6** (o
+**Gravação do "Achado novo" (2026-12-02; o que foi gravado saiu na v0.5.3).** São **5 programas, não 6** (o
 `c8388a7fed0aee5c` parece ser o mesmo `0580b362…`, com a chave do despacho). O efeito apareceu na 1ª de 4 rodadas da
 batalha longa (aos 370 s): `01d56725…`, `f130d8e1…`, `1afb33d3…` e `92ef7828…` gravados em `exefs/main`, mas o
 `0580b362…` foi recusado com `the translation read past the program's end`. Causa provável: `program_binary`
@@ -77,9 +79,20 @@ e `Jogar no PC/few.exe` recompilado. **Não confirmado no jogo:** as rodadas 5 e
 pelo efeito, e a 7 foi interrompida aos 285 s porque o sistema ficou sem memória (a sessão a parou; não reiniciar sem
 o dono pedir). A 8 (com um vigia que fecha o jogo abaixo de 1 GB livre) foi fechada pelo vigia: o jogo chega a ~2,1 GB e o PC tinha ~3 GB livres com navegador, VS Code e Steam abertos; não gravou nada. Rodar de novo só com mais memória livre (vigia em `record-guarded.ps1`, no rascunho da sessão; recriar se sumir). Gravações em `build/record-effect/`; soma em `build/catalog-candidate-effect.bin` (134 programas, 244
 pipelines, 16 compute, **sem o `0580b362…`**), **não validada em uso** e não copiada para `tools/pipeline_catalog`.
-Falta: (1) gravar até o log mostrar `compute program 0580b362e14ea42b at exefs/main` e somar; (2) rodada a frio com o
-candidato (16 ou 17 compute prontos antes do jogo); (3) copiar para `tools/pipeline_catalog/few-us-1.5.0.bin`,
-CHANGELOG e `pipeline-cache.md`.
+**Publicado na v0.5.3 (02/12):** o candidato foi conferido numa rodada a frio (134 de 134 resolvidos, 244 de 244
+pipelines e 16 de 16 compute prontos antes do jogo; log em `build/cold-candidate.log`) e copiado para
+`tools/pipeline_catalog/few-us-1.5.0.bin`. Falta só o `0580b362…`: gravar até o log mostrar `compute program
+0580b362e14ea42b at exefs/main`, somar, conferir a frio (17 compute) e publicar. **Memória:** o jogo chega a ~2,1 GB
+e este PC fica com pouco livre com navegador, VS Code e Steam abertos; o Claude Code para comandos em segundo plano
+quando a memória acaba. Fechar esses programas antes de gravar.
+
+**Instalação da v0.5.3 conferida (02/12):** rascunho com os checksums certos, catálogo novo idêntico nos dois
+pacotes, `RELEASE` v0.5.3, Setup na raiz do zip; tarball com `build-linux.sh` executável e fim de linha LF
+(`play-local.sh` e `hwder-setup` sem o bit de execução, como na v0.5.2). Build do zero a partir do zip baixado
+(`gerar-few.ps1 -NoUi -Jobs 2`, pasta à parte, apagada depois): entradas reconhecidas, update desempacotado
+("code identical"), tradução (78.633 funções) e todo o código do jogo compilado (639 de 717 passos em 35 min); o
+Claude Code o parou por falta de memória antes do runtime e do `few.exe`. Testes Python (os 37 da CI e 201 no
+total; 4 falhas antigas de testes herdados do HWDER, iguais na `main` de antes, fora da CI) e C++ (366 e 443).
 
 **Medição** (batalha longa, caches limpos, sem catálogo, `HWDER_PIPELINE_CATALOG_RECORD=survey` e
 `HWDER_DUMP_SHADERS=1`; log copiado para `build/survey-hwder.log`, chaves em `build/unresolved-keys.txt`): a batalha

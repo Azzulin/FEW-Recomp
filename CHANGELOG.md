@@ -1,5 +1,7 @@
 # Changelog
 
+## Unreleased
+
 ## FEW Recomp v0.5.3 (2026-12-02)
 
 - **More graphics ready before the game starts.** Some graphics of the title screens, the menus and the battles are
