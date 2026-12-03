@@ -120,5 +120,59 @@ class SkipTest(unittest.TestCase):
                 self.assertIn("Already built", out.getvalue())
 
 
+class TitleKeysTest(unittest.TestCase):
+    """--title-keys (optional; empty = not given) goes from the setup step to few_build.py and game_update.py."""
+
+    def setup_command(self, extra):
+        """prepare.main with the given extra arguments: (exit code, few_build.py command or None, output)."""
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            files = []
+            for name in ("base.nsp", "update.nsp", "prod.keys", "title.keys"):
+                (tmp / name).write_text("x")
+                files.append(tmp / name)
+            extra = [a.replace("<title.keys>", str(files[3])) for a in extra]
+            out = io.StringIO()
+            with patch.object(prepare, "STAMP", tmp / "few-build.json"), patch.object(sys, "stdout", out), \
+                    patch.object(prepare.subprocess, "run", side_effect=OSError), \
+                    patch.object(prepare.subprocess, "Popen") as popen:
+                popen.return_value.stdout = Chunks([])
+                popen.return_value.wait.return_value = 1
+                code = prepare.main([f"--game={files[0]}", f"--update={files[1]}", f"--keys={files[2]}"] + extra)
+            return code, popen.call_args[0][0] if popen.called else None, out.getvalue(), str(files[3])
+
+    def test_given_reaches_few_build(self):
+        for form in (["--title-keys=<title.keys>"], ["--title-keys", "<title.keys>"]):
+            _, cmd, _, path = self.setup_command(form)
+            self.assertEqual(cmd[cmd.index("--title-keys") + 1], path, form)
+
+    def test_empty_or_left_out_is_not_given(self):
+        for extra in ([], ["--title-keys="]):
+            _, cmd, _, _ = self.setup_command(extra)
+            self.assertNotIn("--title-keys", cmd, extra)
+
+    def test_missing_file_stops_before_building(self):
+        code, cmd, out, _ = self.setup_command(["--title-keys=/no/such/title.keys"])
+        self.assertEqual(code, 2)
+        self.assertIsNone(cmd)
+        self.assertIn("The title.keys file was not found", out)
+
+    def test_few_build_passes_it_to_game_update(self):
+        sys.path.insert(0, str(manifest.ROOT / "tools" / "linux"))
+        import few_build
+        self.assertIsNone(few_build.given_title_keys(""))
+        with self.assertRaises(few_build.BuildError):
+            few_build.given_title_keys("/no/such/title.keys")
+        with tempfile.TemporaryDirectory() as tmp:
+            update = Path(tmp) / "update.nsp"
+            update.write_text("x")
+            for title_keys in (None, Path(tmp) / "title.keys"):
+                with patch.object(few_build, "ROOT", Path(tmp)), patch.object(few_build, "run", return_value=1) as run:
+                    with self.assertRaises(few_build.BuildError):
+                        few_build.unpack_update("python3", {}, update, Path(tmp) / "prod.keys", title_keys)
+                cmd = run.call_args[0][0]
+                self.assertEqual(cmd[-1], str(title_keys) if title_keys else str(Path(tmp) / "data" / "update"))
+
+
 if __name__ == "__main__":
     unittest.main()
