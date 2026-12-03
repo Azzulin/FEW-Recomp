@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+## FEW Recomp v0.5.4 (2026-12-02)
+
+- **The last large battle effect is ready before the game starts** (#4). One effect seen in longer battles used a
+  graphics program big enough to freeze the picture for about 11 seconds on a laptop (about 7 on the Steam Deck) the
+  first time it appeared. It is now on the list of graphics prepared on the loading screen, with the graphics that
+  come with it: 135 graphics programs, 248 pipelines and 17 effect programs (from 134, 244 and 16). No known effect
+  of the recorded battles is prepared in the middle of the fight any more; parts of the game not recorded yet still
+  prepare their graphics the first time.
+
 ## FEW Recomp v0.5.3 (2026-12-02)
 
 - **More graphics ready before the game starts.** Some graphics of the title screens, the menus and the battles are

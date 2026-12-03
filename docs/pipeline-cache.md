@@ -48,6 +48,9 @@ caminho de sempre (compilado na hora e guardado no `pipeline_warmup.bin`). Estud
   a read past the mapped code` (a tradução dependeu de estado vivo da GPU) ou `the translation read past the
   program's end`; as listas cheias avisam uma vez. A cada exportação, um resumo: `graphics stages this run: N in
   RomFS shader files, N in executable modules, N unresolved, N left out`.
+- **Catálogo publicado na v0.5.4 (2026-12-02):** 135 programas, 248 pipelines e 17 compute. O último efeito grande da
+  batalha longa (`0580b362e14ea42b`, ~290 KB de código, 10,9 s a frio no PC e 7,3 s no Deck) entrou depois que a
+  gravação passou a ler o código até 1 MB (v0.5.3); só aparece em algumas rodadas, por isso a demora para gravá-lo.
 - **Lacuna conhecida, sem conserto pelo catálogo (2026-12-02):** 6 estágios não têm fonte (`stage … unresolved in
   supported local resources` no log da gravação) porque o jogo os **compila em execução** com o GLSLC (`subsdk0`), a
   partir de textos GLSL do `main`: um vértice (`e0e327a8…`) e 5 fragmentos que só se usam com ele. O código Maxwell não

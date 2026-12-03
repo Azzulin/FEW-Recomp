@@ -32,6 +32,12 @@ resolvidos e prontos antes do jogo numa rodada a frio. O `0580b362…` foi recus
 em 128 KB e ele tem ~300 KB; o corte foi corrigido (lê até 1 MB), mas falta uma rodada que passe pelo efeito para
 gravá-lo.
 
+**Gravado por inteiro (v0.5.4, 02/12):** o efeito apareceu na rodada 12 de 12 da batalha longa (aos 424 s; antes, só
+na 1ª): `0580b362e14ea42b at exefs/main+0x10ccb4c (296256 bytes)`, que confirma a correção do corte. Somado ao
+catálogo: **135 programas, 248 pipelines e 17 compute** (o efeito trouxe também 1 programa gráfico e 4 pipelines). A
+frio: 135 de 135 resolvidos, 248 de 248 pipelines e 17 de 17 compute antes do jogo (log em `build/run/hwder.log`
+da rodada `cold-candidate`). Não há mais compute conhecido fora do catálogo nas rotas gravadas.
+
 ## Os 6 estágios sem fonte são compilados pelo jogo (2026-12-02, passos 3 e 4 do plano)
 
 O `main` importa `glslcCompile` (o `subsdk0` é o GLSLC) e traz 7 textos GLSL da KTGL para desenho 2D. Cinco dos
