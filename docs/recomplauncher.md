@@ -30,7 +30,8 @@ Linux rodaria pelo Proton.
   compilar compara `RELEASE` + caminho/tamanho/data do update com `few-build.json` na pasta do jogo: igual, imprime
   `progress 1 Already built`. O carimbo é apagado antes do build e escrito só no fim.
 - **Nada fora de `{install}` e `{data}`** (regra do launcher): as ferramentas ficam nas pastas do jogo e saem com ele
-  ao desinstalar. Fora do launcher nada muda.
+  ao desinstalar; a trava do build (`tools/build_lock.py`) fica em `{data}/cache/build.lock`, uma por jogo, em vez
+  de `%LOCALAPPDATA%\hwder` ou `~/.local/state/hwder`. Fora do launcher nada muda.
 - **Ferramentas**: no Linux, em `{data}/cache/tools` (`RECOMPLAUNCHER_DATA`). No Windows, numa pasta curta em
   `{data}`: `{data}\cache\t` se couber, senão `{data}\t` (o `prepare.ps1` passa `-ToolsData`; sob o launcher o
   `gerar-few.ps1` para sem ele, nunca procura nem instala em `%LOCALAPPDATA%`). O toolchain cria arquivos até
