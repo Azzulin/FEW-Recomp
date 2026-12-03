@@ -300,6 +300,9 @@ and build again — `gerar-few.ps1` on Windows, `bash build-linux.sh` on Linux a
 rebuilt, and your saves and settings are kept. `Game Files`, `data`, `generated`, `build` and the game folder must
 stay where they are.
 
+The list of graphics prepared on the loading screen (fewer stutters the first time an effect appears) comes with
+each version and is installed when you build again; don't copy it by hand into a folder built by an older version.
+
 For a Deck folder built on Windows (5C): run `gerar-deck.ps1` again and copy only `few` and `few-steam.sh` to the
 Deck; it keeps its own settings and saves.
 

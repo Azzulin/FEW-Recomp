@@ -403,7 +403,8 @@ std::string listing(Environment& env, Stage stage) {
 std::vector<u8> program_binary(Environment& env, Stage stage) {
     std::vector<u8> out(0x50, 0);
     if (stage != Stage::Compute) memcpy(out.data(), env.sph(), 0x50);
-    for (u32 addr = 0; addr < 0x20000; addr += 8) {
+    // As far as hash_program: Fire Emblem Warriors has battle-effect compute programs of about 300 KB.
+    for (u32 addr = 0; addr < 0x100000; addr += 8) {
         u64 w = env.read_instruction(addr);
         const u8* p = (const u8*)&w;
         out.insert(out.end(), p, p + 8);

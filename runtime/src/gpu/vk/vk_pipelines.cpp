@@ -23,6 +23,8 @@ static const char* kWarmupFile = "pipeline_warmup.bin";
 static const char* kCatalogFile = "pipeline_catalog.bin";
 static catalog::GameSources catalog_sources;
 static bool catalog_recording = false, catalog_deferred = false;
+// Recording: what happened to each graphics stage translated this run (reported with every catalog export).
+static struct { u32 romfs = 0, exefs = 0, unresolved = 0, left_out = 0; } catalog_stages;
 static bool catalog_enabled() {
     const char* value = debug::str(debug::PipelineCatalog);
     return !value || strcmp(value,"0") != 0;
@@ -141,8 +143,16 @@ ShaderEntry* VkRenderer::get_shader(GuestEnv& env, shader::Stage stage, const sh
         e->prog = shader::translate(env, stage, topt, va);
     }
     // Graphics stages only: compute programs are recorded by record_catalog_compute (their code has no SPH and lives
-    // in the game's executable).
-    if (catalog_recording && !va && stage != shader::Stage::Compute && env.catalog_safe && !catalog_debug_translation()) {
+    // in the game's executable). Every stage left out says why, so no route hides a missing program.
+    if (catalog_recording && stage != shader::Stage::Compute && (va || !env.catalog_safe)) {
+        ++catalog_stages.left_out;
+        if (va)
+            hw_log("catalog: stage %016llx not recorded: a VertexA+VertexB pair (the catalog keeps single stages)",
+                   (unsigned long long)key);
+        else
+            hw_log("catalog: stage %016llx not recorded: its translation used %s", (unsigned long long)key,
+                   env.catalog_unsafe ? env.catalog_unsafe : "live state");
+    } else if (catalog_recording && stage != shader::Stage::Compute && !catalog_debug_translation()) {
         auto& captured = e->catalog_stage;
         bool found = catalog_sources.locate(env.code, env.code_avail, (u32)stage, captured.source);
         if (!found) {
@@ -162,7 +172,16 @@ ShaderEntry* VkRenderer::get_shader(GuestEnv& env, shader::Stage stage, const sh
             captured.present = true; captured.attributes = env.attr_types;
             captured.render_targets = env.rt_types; captured.bound_buffer = env.bound_buffer;
             captured.options = topt;
-        } else hw_log("catalog: stage %016llx unresolved in supported local resources; normal recording retained", (unsigned long long)key);
+            ++(captured.source.resource.compare(0, 6, "exefs/") == 0 ? catalog_stages.exefs : catalog_stages.romfs);
+        } else if (found) {
+            ++catalog_stages.left_out;
+            hw_log("catalog: stage %016llx not recorded: the translation read past the program's end (%u bytes at %s)",
+                   (unsigned long long)key, captured.source.size, captured.source.resource.c_str());
+        } else {
+            ++catalog_stages.unresolved;
+            hw_log("catalog: stage %016llx unresolved in supported local resources; normal recording retained",
+                   (unsigned long long)key);
+        }
     }
     if (e->prog.spirv.empty()) {
         hw_log("vk: shader %016llx (stage %u) translated to empty SPIR-V", (unsigned long long)key, (u32)stage);
@@ -633,7 +652,14 @@ void VkRenderer::record_pipeline(GfxProgram* prog, const PipelineKey& key) {
 }
 
 void VkRenderer::record_catalog_pipeline(GfxProgram* prog, const PipelineKey& key) {
-    if (!catalog_recording || !prog->recipe || catalog_records_.pipelines.size() >= warmup::kMaxPipelines) return;
+    // A program without a recipe already logged why (prewarm recipe limits); a stage left out logged it in get_shader.
+    if (!catalog_recording || !prog->recipe) return;
+    static bool full_logged = false;
+    auto full = [](const char* what) {
+        if (!full_logged) hw_log("catalog: the catalog's %s list is full; later ones are not recorded", what);
+        full_logged = true;
+    };
+    if (catalog_records_.pipelines.size() >= warmup::kMaxPipelines) return full("pipeline");
     catalog::Program record;
     record.key = key.program;
     record.expected_translation = prog->recipe->fingerprint;
@@ -651,7 +677,7 @@ void VkRenderer::record_catalog_pipeline(GfxProgram* prog, const PipelineKey& ke
         }
     }
     if (index == ~0u) {
-        if (catalog_records_.programs.size() >= warmup::kMaxPrograms) return;
+        if (catalog_records_.programs.size() >= warmup::kMaxPrograms) return full("program");
         index = (u32)catalog_records_.programs.size();
         catalog_records_.programs.push_back(std::move(record));
     }
@@ -692,14 +718,23 @@ bool VkRenderer::create_compute_pipeline(ComputeProgram* cp) {
 // Recording: where this compute program's code is in the game's executable modules (the battle effects' programs
 // live in main's read-only data, not in the RomFS). Only the module name, offset, size and SHA-256 are kept.
 void VkRenderer::record_catalog_compute(GuestEnv& env, const ShaderEntry* sh) {
-    if (!catalog_recording || catalog_debug_translation() || !env.catalog_safe || !sh || !sh->ok ||
-        catalog_records_.compute.size() >= catalog::kMaxComputePrograms)
+    if (!catalog_recording || catalog_debug_translation() || !sh || !sh->ok) return;
+    // Every program left out says why, so no route hides a missing program.
+    auto skip = [&](const char* why) {
+        hw_log("catalog: compute program %016llx not recorded: %s", (unsigned long long)sh->key, why);
+    };
+    if (!env.catalog_safe) {
+        hw_log("catalog: compute program %016llx not recorded: its translation used %s", (unsigned long long)sh->key,
+               env.catalog_unsafe ? env.catalog_unsafe : "live state");
         return;
+    }
+    if (catalog_records_.compute.size() >= catalog::kMaxComputePrograms) return skip("the catalog's compute list is full");
     const std::vector<u8> bin = shader::program_binary(env, shader::Stage::Compute);  // 0x50 zero bytes + code
-    if (bin.size() <= 0x50 + 8) return;
+    if (bin.size() <= 0x50 + 8) return skip("no code before the final branch");
     const u32 size = (u32)(bin.size() - 0x50);
     const u8* code = bin.data() + 0x50;
-    if (size > catalog::kMaxSourceBytes || (size & 7) || env.catalog_max_read + 8 > size) return;
+    if (size > catalog::kMaxSourceBytes || (size & 7)) return skip("code size outside the catalog's limits");
+    if (env.catalog_max_read + 8 > size) return skip("the translation read past the program's end");
     catalog::ComputeProgram rec;
     rec.key = compute_key(env, env.lsize, env.smem);
     rec.expected_translation = catalog::compute_fingerprint(sh->prog);
@@ -768,6 +803,9 @@ void VkRenderer::save_catalog_records() {
     hw_log("catalog: metadata export %s: %zu programs / %zu successful pipeline recipes / %zu compute programs, scope=%s; "
            "contains no shader code", warmup::name(status), catalog_records_.programs.size(), catalog_records_.pipelines.size(),
            catalog_records_.compute.size(), catalog_records_.scope.c_str());
+    hw_log("catalog: graphics stages this run: %u in RomFS shader files, %u in executable modules, %u unresolved, "
+           "%u left out (reasons logged per stage)", catalog_stages.romfs, catalog_stages.exefs,
+           catalog_stages.unresolved, catalog_stages.left_out);
 }
 
 void VkRenderer::wait_catalog() {

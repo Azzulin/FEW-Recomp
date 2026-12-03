@@ -1,7 +1,7 @@
 # Handover — estado e próximos passos
 
-Atualizado em 2026-12-02. **Em andamento: "Plano: shaders que o catálogo não acha"**, logo abaixo (passo 1 feito
-em 02/12 e enviado à `main`; próximo: passo 2). As prioridades do dono, nesta ordem: (1) projeto organizado com as releases
+Atualizado em 2026-12-02. **Em andamento: "Plano: shaders que o catálogo não acha"**, logo abaixo (passos 1
+a 4 encerrados em 02/12; o 1 na `main`, o 2 só na cópia local, o 3 e o 4 só documentação; próximo: terminar a gravação do "Achado novo"). As prioridades do dono, nesta ordem: (1) projeto organizado com as releases
 (feito nesta sessão, ver "Estado atual"); (2) a ferramenta de pré-compilação pronta, no sentido escolhido por ele:
 **achar os shaders faltantes**; (3) no fim, um levantamento das issues de pedidos e bugs (#5 a #8), conferindo se
 de fato acontecem. Leia antes de qualquer tarefa; atualize ao terminar uma sessão. As seções mais abaixo são
@@ -49,10 +49,37 @@ compute pelo mesmo leitor), `valid_resource` em `pipeline_catalog.cpp/.h`, `_che
 pipelines criados ao vivo 50 → 30 (tabela em [estudo-shaders.md](estudo-shaders.md)). CHANGELOG (`Unreleased`),
 `pipeline-cache.md` e `estudo-shaders.md` atualizados. Release só com o OK do dono.
 
+**Passo 2 feito (2026-12-02, só na cópia local):** a gravação diz por que cada estágio ou compute ficou de fora
+(`GuestEnv::catalog_refuse` guarda o primeiro motivo: constant buffer, tipo de textura ou leitura além do código;
+par VertexA; leitura além do fim do programa; listas cheias, uma vez) e, a cada exportação, `graphics stages this
+run: N in RomFS shader files, N in executable modules, N unresolved, N left out`. Gravação de conferência (batalha
+longa, 360 s): 154 na RomFS, 14 no `main`, 6 sem fonte, **0 deixados de fora**, como o levantamento previa; somada,
+não acrescenta nada (133/241). Documentado em `pipeline-cache.md`.
+
+**Passos 3 e 4 encerrados (2026-12-02, sem código):** os 6 estágios sem fonte (inclusive o do `CNS.spkg`) são
+**compilados pelo próprio jogo em execução** com o GLSLC (`subsdk0`), de textos GLSL do `main`; o código não existe no
+dump. O passo 3 não foi implementado: o SPH do `CNS.spkg` difere só no `MrtEnable`, mas todo programa do `3f42accc…`
+usa o vértice `e0e327a8…`, que não tem fonte. Custo a frio no PC: 26 pipelines em 130 s, todos abaixo de 30 ms; são
+100% do que ainda é criado ao vivo nessa rota. Tabela em [estudo-shaders.md](estudo-shaders.md); não rebuscar.
+
 **Achado novo (02/12), acrescentar ao plano:** a batalha longa às vezes passa por um efeito com **6 compute fora do
 catálogo**; um deles (`0580b362e14ea42b`) compila em 10,9 s a frio no PC (7,3 s no Deck). Gravar uma rodada que passe
 por ele (repetir a batalha longa gravando até o log mostrar `catalog: compute program 0580b362… at exefs/main`) e
 somar. Detalhes em [estudo-shaders.md](estudo-shaders.md).
+
+**Gravação do "Achado novo" (2026-12-02, em andamento, só na cópia local).** São **5 programas, não 6** (o
+`c8388a7fed0aee5c` parece ser o mesmo `0580b362…`, com a chave do despacho). O efeito apareceu na 1ª de 4 rodadas da
+batalha longa (aos 370 s): `01d56725…`, `f130d8e1…`, `1afb33d3…` e `92ef7828…` gravados em `exefs/main`, mas o
+`0580b362…` foi recusado com `the translation read past the program's end`. Causa provável: `program_binary`
+(`runtime/src/shader/translate.cpp`) cortava o código em 128 KB (`0x20000`), e o `main` tem dois trechos de ~303 KB
+entre programas. **Corrigido** (lê até 1 MB, como o `hash_program`), com teste (catálogo 366 verificações, warmup 443)
+e `Jogar no PC/few.exe` recompilado. **Não confirmado no jogo:** as rodadas 5 e 6, com o executável novo, não passaram
+pelo efeito, e a 7 foi interrompida aos 285 s porque o sistema ficou sem memória (a sessão a parou; não reiniciar sem
+o dono pedir). A 8 (com um vigia que fecha o jogo abaixo de 1 GB livre) foi fechada pelo vigia: o jogo chega a ~2,1 GB e o PC tinha ~3 GB livres com navegador, VS Code e Steam abertos; não gravou nada. Rodar de novo só com mais memória livre (vigia em `record-guarded.ps1`, no rascunho da sessão; recriar se sumir). Gravações em `build/record-effect/`; soma em `build/catalog-candidate-effect.bin` (134 programas, 244
+pipelines, 16 compute, **sem o `0580b362…`**), **não validada em uso** e não copiada para `tools/pipeline_catalog`.
+Falta: (1) gravar até o log mostrar `compute program 0580b362e14ea42b at exefs/main` e somar; (2) rodada a frio com o
+candidato (16 ou 17 compute prontos antes do jogo); (3) copiar para `tools/pipeline_catalog/few-us-1.5.0.bin`,
+CHANGELOG e `pipeline-cache.md`.
 
 **Medição** (batalha longa, caches limpos, sem catálogo, `HWDER_PIPELINE_CATALOG_RECORD=survey` e
 `HWDER_DUMP_SHADERS=1`; log copiado para `build/survey-hwder.log`, chaves em `build/unresolved-keys.txt`): a batalha
@@ -73,10 +100,10 @@ e uma lista de chaves em `FEW_KEYS`, varre a RomFS da base inclusive `.gz`/zlib)
   `cd6b4fed` +0x12ec930, `db6db87f` +0x12ecb30, `ec7ced9e` +0x12ee130 (deslocamentos na imagem em memória do módulo,
   como os do compute). Vários aparecem aos 7 s (telas iniciais e menus) e outros na batalha.
 - **1 está num pacote já indexado com outro SPH:** o código de `3f42acccf0d791b8` está em `nx/shader/CNS.spkg`
-  (+0x3fc2 e +0x9742), mas os bytes antes do código não batem com o SPH que o jogo envia à GPU. O jogo deve
-  ajustar o cabeçalho em execução, e a identidade (SPH + código, SHA-256) falha.
+  (+0x3fc2 e +0x9742), mas os bytes antes do código não batem com o SPH que o jogo envia à GPU. (Corrigido em
+  02/12: não é um cabeçalho ajustado, é outra compilação do mesmo shader; ver "Passos 3 e 4 encerrados".)
 - **5 não estão em lugar nenhum** dos procurados (RomFS da base, ExeFS, patch do update): `03820f4d`, `5ba78365`,
-  `c43335f6`, `df66435c`, `e0e327a8`. Provavelmente montados ou alterados em execução. São pequenos (152–288 bytes
+  `c43335f6`, `df66435c`, `e0e327a8`. São compilados em execução pelo GLSLC (02/12). São pequenos (152–288 bytes
   de código).
 
 **Plano (próxima sessão, em ordem):**

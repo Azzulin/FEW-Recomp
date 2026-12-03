@@ -239,21 +239,31 @@ public:
     u32 smem = 0;
     u64 attr_types = 0;  // 2 bits per attribute (shader::AttributeType)
     u32 rt_types = 0;    // 2 bits per render target
+    // The pipeline catalog keeps only translations that depend on the program bytes and the recorded state: one that
+    // read live GPU state (a constant buffer, a texture's type) or past the mapped code is not recorded.
     bool catalog_safe = true;
+    const char* catalog_unsafe = nullptr;  // the first reason, for the recording log
     u32 catalog_max_read = 0;
+    void catalog_refuse(const char* why) {
+        if (catalog_safe) catalog_unsafe = why;
+        catalog_safe = false;
+    }
 
     u64 read_instruction(u32 address) override {
         catalog_max_read = std::max(catalog_max_read, address);
         u64 off = (graphics ? 0x50 : 0) + (u64)address;
-        if (off + 8 > code_avail) { catalog_safe = false; return 0; }
+        if (off + 8 > code_avail) { catalog_refuse("a read past the mapped code"); return 0; }
         u64 v;
         memcpy(&v, code + off, 8);
         return v;
     }
     const u8* sph() override { return graphics ? code : nullptr; }
-    u32 read_cbuf(u32 index, u32 offset) override { catalog_safe = false; return cbuf ? cbuf(index, offset) : 0; }
+    u32 read_cbuf(u32 index, u32 offset) override {
+        catalog_refuse("a constant buffer value");
+        return cbuf ? cbuf(index, offset) : 0;
+    }
     shader::TextureType texture_type(u32 handle) override {
-        catalog_safe = false;
+        catalog_refuse("a texture's type");
         return tex_type ? tex_type(handle) : shader::TextureType::Tex2D;
     }
     u32 texture_bound_buffer() override { return bound_buffer; }

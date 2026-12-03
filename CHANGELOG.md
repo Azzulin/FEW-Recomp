@@ -1,12 +1,16 @@
 # Changelog
 
-## Unreleased
+## FEW Recomp v0.5.3 (2026-12-02)
 
 - **More graphics ready before the game starts.** Some graphics of the title screens, the menus and the battles are
   kept in the game's main program instead of its data files, so the list of graphics prepared on the loading screen
   could not include them, and they were prepared the first time they appeared (a short stutter). The game now finds
-  them in your own copy too. The list grew from 125 to 133 graphics programs and from 215 to 241 pipelines; a few
+  them in your own copy too. The list grew from 125 to 134 graphics programs and from 215 to 244 pipelines; a few
   graphics that the game builds while it runs are still prepared the first time.
+- **More battle effects ready before the game starts** (#4). Four more effect programs seen in longer battles are
+  now prepared on the loading screen (16 instead of 12), so they no longer freeze the picture the first time they
+  appear. One more large effect of the longer battles is still prepared the first time; it will join the list in a
+  later version.
 
 ## FEW Recomp v0.5.2 (2026-12-01)
 

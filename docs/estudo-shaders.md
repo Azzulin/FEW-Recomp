@@ -26,6 +26,42 @@ rodadas não mostraram (o roteiro não se repete exatamente) e criou **6 program
 gravando uma rodada que passe por esse efeito eles entram no catálogo (o workgroup e a memória compartilhada vêm do
 despacho).
 
+**Gravado em parte (v0.5.3, 02/12):** são 5 programas, não 6 (o `c8388a7f…` parece ser o `0580b362…` com a chave
+do despacho). Os outros 4 entraram no catálogo publicado: **134 programas, 244 pipelines e 16 compute**, todos
+resolvidos e prontos antes do jogo numa rodada a frio. O `0580b362…` foi recusado porque a gravação cortava o código
+em 128 KB e ele tem ~300 KB; o corte foi corrigido (lê até 1 MB), mas falta uma rodada que passe pelo efeito para
+gravá-lo.
+
+## Os 6 estágios sem fonte são compilados pelo jogo (2026-12-02, passos 3 e 4 do plano)
+
+O `main` importa `glslcCompile` (o `subsdk0` é o GLSLC) e traz 7 textos GLSL da KTGL para desenho 2D. Cinco dos
+fragmentos e o vértice da lista abaixo aparecem na batalha longa, e as listagens Maxwell batem com eles, instrução por
+instrução (dedução pelo texto e pelo import; a chamada ao compilador não foi rastreada):
+
+| Estágio | Texto no `main` | O que faz |
+|---|---|---|
+| `e0e327a8bf2e62e4` (vértice) | +0x11913f0 | posição × `ktglViewport`, cor e coordenada |
+| `3f42acccf0d791b8` | +0x11915e3 | `v_color` |
+| `c43335f6789839c0` | +0x1191652 | textura × cor, alfa da cor |
+| `03820f4db57588ac` | +0x11918c0 | textura × cor |
+| `df66435c96b87ac9` | +0x11919a7 | textura × cor × 2 |
+| `5ba7836533a2ef93` | +0xda61ac | cor, alfa da textura × cor |
+| (não visto) | +0x1191786 | textura × cor × 2, alfa da cor |
+
+- **Busca:** nenhum pedaço de 3 instruções dos 5 de 01/12 está na RomFS da base, no patch do update ou no ExeFS
+  (exceto o fim genérico do vértice, no `Noise.spkg`). Os arquivos da RomFS não são comprimidos (o `.gz` não é gzip).
+- **Passo 3 descartado.** O `3f42accc…` e o `CNS.spkg` têm o mesmo código e o SPH difere só no bit 14 da palavra 0
+  (`MrtEnable`: 0x14 no arquivo, 0x54 na GPU), que o tradutor não lê. Mas é outra compilação do mesmo shader simples,
+  não um cabeçalho ajustado, e o `3f42accc…` só se usa com o vértice `e0e327a8…`, sem fonte: localizar o fragmento não
+  completaria nenhum programa.
+- **Custo (passo 4):** batalha de 130 s a frio (caches do jogo apagados, cache da NVIDIA numa pasta vazia), com o
+  catálogo: 241 de 241 pipelines e 12 de 12 compute antes do jogo; **26 pipelines ao vivo, todos com o vértice
+  `e0e327a8…`**, nenhum acima de 30 ms (o limite do log). Nessa rota o catálogo cobre tudo o que dá para cobrir. No
+  Deck não foi medido. Quadros lentos: 292 ms na abertura (144 ms são do compute `ead6375eae340ea8`, da RomFS), 123 e
+  111 ms nos menus e 458 ms na carga da batalha, sem causa atribuída.
+- Conferir: `build/shadertest/` (`find_parts.py`, `glsl.py`, `pairs.py`, `count_pipes.py`), log em
+  `build/cold-catalog-34.log`.
+
 ## Programas de compute dos efeitos (2026-12-01)
 
 As travadas de 1–10 s da #4 na primeira vez de um efeito eram programas de compute (os efeitos da batalha), e o

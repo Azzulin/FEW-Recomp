@@ -185,6 +185,13 @@ int main() {
         cp.local[0]=64;cp.shared_memory=0x400;
         CsEnv env(cp.local,cp.shared_memory);
         const auto translated_cs=shader::translate(env,shader::Stage::Compute,shader::Options{});
+        // A program of more than 128 KB is kept whole, up to its final branch (the catalog refused a cut one).
+        {
+            CsEnv big(cp.local,cp.shared_memory);const auto end=big.b;
+            big.b.assign(0x40000,0);big.b.insert(big.b.end(),end.begin(),end.end());
+            const auto kept=shader::program_binary(big,shader::Stage::Compute);
+            CHECK(kept.size()==0x50+big.b.size() && std::equal(big.b.begin(),big.b.end(),kept.begin()+0x50));
+        }
         CHECK(!translated_cs.spirv.empty());cp.expected_translation=catalog::compute_fingerprint(translated_cs);
         const u64 live_key=test_compute_key(env,cp.local,cp.shared_memory);
         auto with=cat;with.compute.push_back(cp);

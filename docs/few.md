@@ -68,6 +68,10 @@ O bloco de parâmetros do NVDEC traz `num_ref_idx_*_default_active_minus1` (1 e 
 ## Execução (medido)
 
 - Entrada extra necessária: `glslc+0x6c3ff4` (`0x1001ac3ff4`), a mesma do HWDE no mesmo `glslc`.
+- **O jogo compila shaders em execução:** o `main` importa `glslcCompile` (GLSLC 13.0.0 build 2, o `subsdk0`) e traz 7 textos
+  GLSL simples da KTGL (2D colorido/texturizado) no `.rodata`: o vértice em +0x11913f0 e os fragmentos em +0xda61ac,
+  +0x11915e3, +0x1191652, +0x1191786, +0x11918c0 e +0x11919a7. O código Maxwell deles não está em nenhum arquivo do
+  dump (2026-12-02; 6 dos 7 vistos na batalha longa, ver [estudo-shaders.md](estudo-shaders.md)).
 - O jogo monta as cinco DLCs no boot com `fsp-srv OpenDataStorageByDataId(storage 0, data id = título da DLC)`.
 - Save: `save/0100F15003E64000/<usuário>/system` (496 bytes) logo após "Creating new save data".
 - Batalha do prólogo: 1.000–1.300 draws por quadro, 2 dispatches, 30 fps pedidos pelo jogo.

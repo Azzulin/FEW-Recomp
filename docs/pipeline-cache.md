@@ -42,9 +42,17 @@ caminho de sempre (compilado na hora e guardado no `pipeline_warmup.bin`). Estud
   e compute leem pelo mesmo leitor (`CatalogReader`: cada módulo descomprimido uma vez). Sem mudar formato nem época:
   o catálogo continua schema 1 nos estágios, e um runtime v0.5.2 que o ler trata esses programas como "unresolved"
   (o nome passa no `safe_resource`, mas não é um arquivo de shader da RomFS). `valid()` só aceita módulos conhecidos.
-- **Lacuna conhecida:** 6 estágios ainda não têm fonte (`stage … unresolved in supported local resources` no log da
-  gravação): 1 cujo código está no `nx/shader/CNS.spkg` com outro SPH, e 5 que não estão no dump (montados ou
-  alterados em execução). Os programas que os usam continuam compilando na primeira vez.
+- **O log da gravação diz o que ficou de fora (2026-12-02):** cada estágio ou programa de compute que não entra tem
+  uma linha com o motivo: `unresolved in supported local resources` (sem fonte na RomFS nem nos módulos), `not
+  recorded: a VertexA+VertexB pair`, `not recorded: its translation used a constant buffer value / a texture's type /
+  a read past the mapped code` (a tradução dependeu de estado vivo da GPU) ou `the translation read past the
+  program's end`; as listas cheias avisam uma vez. A cada exportação, um resumo: `graphics stages this run: N in
+  RomFS shader files, N in executable modules, N unresolved, N left out`.
+- **Lacuna conhecida, sem conserto pelo catálogo (2026-12-02):** 6 estágios não têm fonte (`stage … unresolved in
+  supported local resources` no log da gravação) porque o jogo os **compila em execução** com o GLSLC (`subsdk0`), a
+  partir de textos GLSL do `main`: um vértice (`e0e327a8…`) e 5 fragmentos que só se usam com ele. O código Maxwell não
+  existe no dump, então não há o que localizar. Os pipelines deles (26 na batalha de 130 s, todos abaixo de 30 ms a
+  frio na RTX 3050 Laptop) são criados na primeira vez e guardados no `pipeline_warmup.bin` do jogador.
 
 ## Original HWDER notes
 
