@@ -9,9 +9,10 @@ tries `prepare.program` in order, so one manifest naming both a .bat and a .sh w
 (a .bat runs through Proton on Linux).
 
 How it plays from the launcher:
-- inputs: the base game NSP (US or Japanese), update 1.5.0, up to five DLC NSPs and prod.keys. NSPs
-  have no content check the launcher knows (its checks are for discs, .nup packages and exefs folders), so the
-  setup step checks them itself and says why when a file is wrong.
+- inputs: the base game NSP (US or Japanese), update 1.5.0, up to five DLC NSPs and prod.keys. The launcher
+  checks the base NSP only by its title ID (TITLE_IDS: the base and the update of each region, as an NSP merged
+  with its update can carry the update's ticket first), so the setup step checks the files itself and says why
+  when one is wrong.
 - prepare: few-prepare.bat / few-prepare.sh build the game from the update (hours the first time; nothing is
   downloaded but pinned, SHA-256 checked tools). The base NSP is read while playing (its RomFS is the game's
   data), so start also gets {input:game} and the launcher keeps asking for the copy.
@@ -26,6 +27,8 @@ ROOT = Path(__file__).resolve().parent.parent.parent
 SCHEMA = "https://recomplauncher.com/schema/recomplauncher.json"
 REPO = "Azzulin/FEW-Recomp"
 DLC_COUNT = 5  # the game has five add-on packages (docs/few.md)
+# Base and update 1.5.0 title IDs, US then Japanese (docs/few.md).
+TITLE_IDS = ["0100F15003E64000", "0100EAE003A5A000", "0100F15003E64800", "0100EAE003A5A800"]
 
 LAYOUT = {
     "windows": {
@@ -51,7 +54,7 @@ def manifest(system):
     inputs = [
         {"id": "game", "label": "Your Fire Emblem Warriors base game (.nsp, v0): the US release "
                                "[0100F15003E64000] or the Japanese one [0100EAE003A5A000].",
-         "formats": nsp},
+         "formats": nsp, "check": {"ids": TITLE_IDS}},
         {"id": "update", "label": "Update 1.5.0 (.nsp, v327680) of the same release: [0100F15003E64800] (US) or "
                                   "[0100EAE003A5A800] (Japanese).",
          "role": "update", "formats": nsp},

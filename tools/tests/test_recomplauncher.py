@@ -36,6 +36,7 @@ class ManifestTest(unittest.TestCase):
         m = manifest.manifest("linux")
         ids = [i["id"] for i in m["inputs"]]
         self.assertEqual(ids[:2], ["game", "update"])
+        self.assertEqual(m["inputs"][0]["check"], {"ids": manifest.TITLE_IDS})
         self.assertIn("keys", ids)
         self.assertEqual(sum(i.startswith("dlc") for i in ids), manifest.DLC_COUNT)
         keys = next(i for i in m["inputs"] if i["id"] == "keys")
