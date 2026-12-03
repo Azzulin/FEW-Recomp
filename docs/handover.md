@@ -1,12 +1,15 @@
 # Handover — estado e próximos passos
 
-Atualizado em 2026-12-02. **Em andamento: "Plano: shaders que o catálogo não acha"**, logo abaixo (passos 1
-a 4 encerrados em 02/12 e publicados na **v0.5.3**; próximo: gravar o `0580b362…` do "Achado novo", que ficou de fora).
-O botão "Quit to desktop" (#8) continua só na cópia local (`display.cpp/.h`, `overlay.cpp`), fora da v0.5.3. As prioridades do dono, nesta ordem: (1) projeto organizado com as releases
-(feito nesta sessão, ver "Estado atual"); (2) a ferramenta de pré-compilação pronta, no sentido escolhido por ele:
-**achar os shaders faltantes**; (3) no fim, um levantamento das issues de pedidos e bugs (#5 a #8), conferindo se
-de fato acontecem. Leia antes de qualquer tarefa; atualize ao terminar uma sessão. As seções mais abaixo são
-histórico (a "Começar aqui (2026-11-26)" está desatualizada em releases e issues; vale o "Estado atual").
+Atualizado em 2026-12-02 (noite). **Plano "shaders que o catálogo não acha" concluído nas rotas gravadas:** o
+`0580b362…` (último efeito grande da batalha longa) foi gravado e saiu na **v0.5.4**, com o instalador testado de
+ponta a ponta antes de publicar (ver "Instalador ... testado"). O que sobra da ferramenta são os itens 7 a 10 do plano
+(versão japonesa, atualizar só o catálogo, compatibilidade para a frente, linha no GUIDE) e gravar além do prólogo.
+O botão "Quit to desktop" (#8) continua só na cópia local (`display.cpp/.h`, `overlay.cpp`), fora das releases; o dono
+disse em 02/12 que não quer gastar tempo com ele. As prioridades do dono, nesta ordem: (1) projeto organizado com as
+releases; (2) a ferramenta de pré-compilação pronta (**achar os shaders faltantes**); (3) no fim, um levantamento
+das issues de pedidos e bugs (#5 a #8), conferindo se de fato acontecem. Leia antes de qualquer tarefa; atualize ao
+terminar uma sessão. As seções mais abaixo são histórico (a "Começar aqui (2026-11-26)" está desatualizada em
+releases e issues; vale o "Estado atual").
 
 ## Estado atual (2026-12-01)
 
@@ -14,14 +17,15 @@ histórico (a "Começar aqui (2026-11-26)" está desatualizada em releases e iss
 
 | Versão | Data | O quê |
 |---|---|---|
-| **v0.5.3** (Latest) | 2026-12-02 | Catálogo com os estágios gráficos do `main` e 4 compute a mais dos efeitos (134/244/16); gravação diz por que deixou cada shader de fora; compute lido até 1 MB |
+| **v0.5.4** (Latest) | 2026-12-02 | Catálogo com o último efeito grande da batalha longa, `0580b362…` (135/248/17) |
+| v0.5.3 | 2026-12-02 | Catálogo com os estágios gráficos do `main` e 4 compute a mais dos efeitos (134/244/16); gravação diz por que deixou cada shader de fora; compute lido até 1 MB |
 | v0.5.2 | 2026-12-01 | Catálogo com os programas de compute dos efeitos (#4); `pipeline_cache.bin` salvo também quando só há compute novo |
 | v0.5.1 | 2026-11-29 | Congelamento depois de 20–40 min (#2, #4): handles sem o bit 30, condvar pegando o mutex num CAS |
 | v0.5.0 | 2026-11-27 | FEW Recomp Setup no Windows, catálogo de pipelines (shaders prontos antes de jogar), `aoc_dir` |
 | v0.4.0 | 2026-11-27 | Build ~3x mais rápido, janela de progresso |
 | v0.3.0 | 2026-11-27 | Correções das #1, #2, #3; pacotes do RecompLauncher |
 
-A `main` está no commit da v0.5.2 mais os commits do handover. A cópia local (zip, sem git) bate com a `main`
+A `main` está no commit da v0.5.4 mais os commits do handover. A cópia local (zip, sem git) bate com a `main`
 (que já tem o passo 1 do plano dos shaders), **exceto** o botão "Quit to desktop" da #8, que existe só nela: `runtime/src/gpu/overlay.cpp` (botão no rodapé do menu e confirmação),
 `runtime/src/gpu/display.cpp/.h` (`display::request_quit()`: `WM_CLOSE` no Windows, `SDL_EVENT_QUIT` no Linux).
 Compila; o botão e a confirmação aparecem (testado com cliques por mensagem do Windows na janela fora da tela: a
@@ -77,7 +81,7 @@ batalha longa (aos 370 s): `01d56725…`, `f130d8e1…`, `1afb33d3…` e `92ef78
 entre programas. **Corrigido** (lê até 1 MB, como o `hash_program`), com teste (catálogo 366 verificações, warmup 443)
 e `Jogar no PC/few.exe` recompilado. **Não confirmado no jogo:** as rodadas 5 e 6, com o executável novo, não passaram
 pelo efeito, e a 7 foi interrompida aos 285 s porque o sistema ficou sem memória (a sessão a parou; não reiniciar sem
-o dono pedir). A 8 (com um vigia que fecha o jogo abaixo de 1 GB livre) foi fechada pelo vigia: o jogo chega a ~2,1 GB e o PC tinha ~3 GB livres com navegador, VS Code e Steam abertos; não gravou nada. Rodar de novo só com mais memória livre (vigia em `record-guarded.ps1`, no rascunho da sessão; recriar se sumir). Gravações em `build/record-effect/`; soma em `build/catalog-candidate-effect.bin` (134 programas, 244
+o dono pedir). A 8 (com um vigia que fecha o jogo abaixo de 1 GB livre) foi fechada pelo vigia: o jogo chega a ~2,1 GB e o PC tinha ~3 GB livres com navegador, VS Code e Steam abertos; não gravou nada. Rodar de novo só com mais memória livre (vigia em `build/scripts-gravacao/record-guarded.ps1 -Run N`). Gravações em `build/record-effect/`; soma em `build/catalog-candidate-effect.bin` (134 programas, 244
 pipelines, 16 compute, **sem o `0580b362…`**), **não validada em uso** e não copiada para `tools/pipeline_catalog`.
 **Publicado na v0.5.3 (02/12):** o candidato foi conferido numa rodada a frio (134 de 134 resolvidos, 244 de 244
 pipelines e 16 de 16 compute prontos antes do jogo; log em `build/cold-candidate.log`) e copiado para
@@ -85,6 +89,32 @@ pipelines e 16 de 16 compute prontos antes do jogo; log em `build/cold-candidate
 0580b362e14ea42b at exefs/main`, somar, conferir a frio (17 compute) e publicar. **Memória:** o jogo chega a ~2,1 GB
 e este PC fica com pouco livre com navegador, VS Code e Steam abertos; o Claude Code para comandos em segundo plano
 quando a memória acaba. Fechar esses programas antes de gravar.
+
+**Retomar (o dono reiniciou o PC em 02/12 para liberar memória):** scripts em `build/scripts-gravacao/` (ignorado):
+`record-guarded.ps1 -Run 9` (uma rodada de 480 s da batalha longa gravando, com vigia que fecha o jogo abaixo de
+1 GB livre; copia log e gravação para `build/record-effect/runN.*` e diz se o `0580b362…` entrou; repetir com N+1
+até entrar), depois `catalog.py merge` com `tools/pipeline_catalog/few-us-1.5.0.bin`, `cold-candidate.ps1 <catálogo>`
+(45 s a frio, espera 134+/244+ e 17 de 17 compute) e, se o dono pedir, `install-test.ps1 -Version v0.5.3` (build do
+zero a partir do zip da release em `C:\FEWteste`; apagar a pasta no fim). Rodar um de cada vez, em segundo plano.
+
+**v0.5.4 publicada (02/12, à noite), com o instalador testado antes:** rodadas 9 a 12 da batalha longa gravando; o
+efeito apareceu na 12 (aos 424 s) e o `0580b362…` foi gravado inteiro (`exefs/main+0x10ccb4c`, 296256 bytes).
+Somado: 135 programas, 248 pipelines, 17 compute; a frio, tudo pronto antes do jogo. Commit na `main`, tag `v0.5.4`,
+CI e Release verdes. O rascunho foi baixado: `SHA256SUMS` confere, Setup na raiz do zip, `RELEASE` v0.5.4, catálogo
+idêntico no zip e no tarball, `build-linux.sh` executável. O `FEW Recomp Setup.exe` do zip do rascunho, no modo de
+teste (`setup-test.ps1 -Kit build\st`), gerou o jogo em 17 min (717 de 717) e o `few.exe` gerado, a frio, deixou 135 de
+135, 248 de 248 e 17 de 17 prontos antes do jogo e chegou ao prólogo. Só então a release foi publicada (Latest).
+Issue #4 **não** foi comentada sobre a v0.5.4.
+
+**Instalador da v0.5.3 testado de ponta a ponta (02/12, à noite, depois do reinício):** zip da release baixado,
+extraído em `C:\FEWteste` e o próprio `FEW Recomp Setup.exe` rodado no modo de teste (`FEW_SETUP_FOLDER` com a pasta
+dos arquivos, `FEW_SETUP_AUTOBUILD=1`, `FEW_BUILD_UI_SCREENSHOT`; script `build/scripts-gravacao/setup-test.ps1
+-Version vX.Y.Z`). Achou base, update e chaves sozinho, compilou com os 8 jobs padrão (717 de 717 passos) e mostrou
+"Your game is ready, built in 17 min"; memória livre mínima 6 GB com o PC recém-reiniciado. `few.exe` (202 MB) e
+`pipeline_catalog.bin` idêntico ao do repositório. O `few.exe` gerado, 60 s a frio: 134 de 134 resolvidos, 244 de 244
+pipelines e 16 de 16 compute antes do jogo, chegou à cutscene do prólogo. O teste regravou o `setup.ini` do dono com
+a pasta nova dos arquivos (`C:\RecompHub\Jogos\Fire Emblem Warriors`). A trava do Claude Code não deixa apagar
+`C:\FEWteste`: o dono apaga à mão (tem arquivos derivados do jogo).
 
 **Instalação da v0.5.3 conferida (02/12):** rascunho com os checksums certos, catálogo novo idêntico nos dois
 pacotes, `RELEASE` v0.5.3, Setup na raiz do zip; tarball com `build-linux.sh` executável e fim de linha LF
