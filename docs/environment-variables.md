@@ -1,7 +1,9 @@
 # Environment variables (debugging)
 
 `HWDER_NSP`, `HWDER_KEYS`, `HWDER_EXEFS` and `HWDER_ROMFS` select the game data and `HWDER_NO_DUMP=1`
-turns crash minidumps off (the loader reads these before the runtime starts). Everything else:
+turns crash minidumps off (the loader reads these before the runtime starts). `HWDER_TITLE_KEYS` is the
+`title.keys` for NSPs without their tickets (empty or unset: `title_keys_path` from `hwder_settings.ini`, else the
+`title.keys` beside the `prod.keys` in use). Everything else:
 
 <!-- debug-flags:begin -->
 Every `HWDER_*` switch the runtime reads, generated from `runtime/src/debug_flags.cpp` by

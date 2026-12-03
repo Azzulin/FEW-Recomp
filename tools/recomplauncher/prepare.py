@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """RecompLauncher's setup step on Linux and the Steam Deck (started by few-prepare.sh, see manifest.py).
 
-    few-prepare.sh --game=<base.nsp> --update=<update.nsp> --keys=<prod.keys>
+    few-prepare.sh --game=<base.nsp> --update=<update.nsp> --keys=<prod.keys> [--title-keys=<title.keys>]
 
 Runs tools/linux/few_build.py with the player's files (no window, no questions, no Steam shortcut: the launcher
 starts the game) and turns its output into the launcher's `progress <0-1> <text>` lines. Build tools go to
@@ -107,9 +107,11 @@ def pump(stream, progress):
         progress.line(pending.decode("utf-8", "replace"))
 
 
-def command(game, update, keys, tools):
+def command(game, update, keys, tools, title_keys=""):
     build = [sys.executable, "-u", str(ROOT / "tools" / "linux" / "few_build.py"), "--base", game, "--update", update,
              "--keys", keys, "--no-steam", "--no-ui", "--tools-dir", str(tools)]  # the launcher shows the progress
+    if title_keys:
+        build += ["--title-keys", title_keys]
     # The first build takes hours: keep the machine awake when allowed (as build-linux.sh does).
     try:
         allowed = subprocess.run(["systemd-inhibit", "--what=sleep:idle", "--who=FEW-Recomp", "--why=check", "true"],
@@ -127,6 +129,7 @@ def main(argv=None):
     ap.add_argument("--game", required=True, help="the base game NSP")
     ap.add_argument("--update", required=True, help="the update 1.5.0 NSP")
     ap.add_argument("--keys", required=True, help="prod.keys")
+    ap.add_argument("--title-keys", default="", help="title.keys, for NSPs without their tickets (empty: not given)")
     a = ap.parse_args(argv)
     data = Path(os.environ.get("RECOMPLAUNCHER_DATA") or ROOT / "recompdata")
     progress = Progress()
@@ -134,6 +137,9 @@ def main(argv=None):
         if not Path(value).is_file():
             print(f"The {what} file was not found: {value}. Pick it again on the setup screen.", flush=True)
             return 2
+    if a.title_keys and not Path(a.title_keys).is_file():
+        print(f"The title.keys file was not found: {a.title_keys}. Pick it again on the setup screen.", flush=True)
+        return 2
     key = build_key(a.update)
     try:
         if json.loads(STAMP.read_text(encoding="utf-8")) == key and (GAME_DIR / "few").is_file():
@@ -147,7 +153,8 @@ def main(argv=None):
         pass
     progress.emit(0.0, "Starting the build", force=True)
     env = dict(os.environ, PYTHONUNBUFFERED="1")
-    child = subprocess.Popen(command(a.game, a.update, a.keys, data / "cache" / "tools"), cwd=str(ROOT), env=env,
+    child = subprocess.Popen(command(a.game, a.update, a.keys, data / "cache" / "tools", a.title_keys), cwd=str(ROOT),
+                             env=env,
                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL)
     pump(child.stdout, progress)
     code = child.wait()

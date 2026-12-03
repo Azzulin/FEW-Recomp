@@ -128,6 +128,7 @@ it resumes. Before compiling, a **build window** opens next to PowerShell with t
 | `-BaseNsp …` `-UpdateNsp …` `-Keys …` | the files themselves, any names (what the setup passes) |
 | `-DlcDir D:\Switch\DLC` | DLCs from another folder (default: the base game's folder) |
 | `-Keys D:\keys\prod.keys` | keys from another place |
+| `-TitleKeys D:\keys\title.keys` | your `title.keys`, only if your NSPs lack their tickets (default: the game reads one next to `prod.keys`) |
 | `-Jobs 4` | fewer parallel compiles (less RAM) |
 | `-SoBuild` | only recompile (skip unpacking and translating) |
 | `-NoUi` | no build window, only PowerShell |
@@ -199,6 +200,7 @@ Steam are both supported. Immutable systems (Bazzite, SteamOS) need nothing extr
 |---|---|
 | `--game-dir DIR` | folder with your NSPs (default: `Game Files`) |
 | `--keys FILE` | your `prod.keys` (default: in the game folder or next to the script) |
+| `--title-keys FILE` | your `title.keys`, only if your NSPs lack their tickets (default: the game reads one next to `prod.keys`) |
 | `--out DIR` | where the game folder goes (default: `FireEmblemWarriors` in the source folder) |
 | `--jobs N` | parallel compiles (default: from free RAM; each can take up to ~0.9 GB) |
 | `--steam` / `--no-steam` | add to Steam without asking (closes and reopens it) / don't touch Steam |
@@ -252,7 +254,8 @@ appears there, use one of the other paths.
 
 1. Install *Fire Emblem Warriors Recomp* in RecompLauncher.
 2. On the setup screen, pick your **base game NSP**, your **update 1.5.0 NSP** (same release), any **DLC NSPs** you
-   have, and your **`prod.keys`**. File names don't matter here.
+   have, and your **`prod.keys`**. File names don't matter here. If your NSPs were dumped without their tickets,
+   also pick your **`title.keys`** (an optional row).
 3. The setup step ("Getting the extras") downloads the pinned build tools once and builds the game: about an hour
    on a desktop PC, a few hours on a Steam Deck. Keep the Deck plugged in. If it stops, press **Set Up** again: it
    continues where it stopped. If it fails, the last lines say why; **Copy** them into an issue.

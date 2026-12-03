@@ -20,6 +20,9 @@ void set_paths(const std::string& nsp, const std::string& keys);
 // The game's update, unpacked by Setup (tools/game_update.py) into a folder; used after HWDER_UPDATE. Empty = none.
 // With an update, its main module replaces the base game's and the RomFS is read through the update's patch.
 void set_update(const std::string& dir);
+// title.keys, for NSPs without their tickets; used after HWDER_TITLE_KEYS. Empty = the title.keys beside prod.keys.
+// A given file replaces that one: a missing given file is not looked for elsewhere.
+void set_title_keys(const std::string& path);
 
 // Looks for an NSP (HWDER_NSP, the picked path, else *.nsp beside the exe) and keys (HWDER_KEYS, the
 // picked path, else prod.keys beside the exe, ~/.switch, yuzu/Ryujinx key folders). Returns true when
@@ -41,6 +44,7 @@ struct Info {
     std::string keys_path;        // the prod.keys used, or the explicit path that is missing
     bool keys_found = false;
     size_t key_count = 0, title_key_count = 0;
+    std::string title_keys_path;  // the title.keys read, or looked for (tickets in the NSP need none)
     uint64_t title_id = 0;        // program NCA title ID (0 = not read)
     std::string title_source;     // where title_id was read, e.g. "program NCA <name>.nca header"
     uint32_t version = 0;         // from the CNMT (the update's, when one is applied)

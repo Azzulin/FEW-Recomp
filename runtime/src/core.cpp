@@ -793,6 +793,7 @@ static int runtime_main(int argc, char** argv) {
         hwfs::run_pending_save_copy();  // a save folder change made in the menu last session
         hwfs::nsp::set_paths(settings::launch().nsp_path, settings::launch().keys_path);
         hwfs::nsp::set_update(settings::launch().update_path);
+        hwfs::nsp::set_title_keys(settings::launch().title_keys_path);
         // DLC folder chosen in Setup (aoc_dir, UTF-8), handed to the NSP layer as HWDER_AOC_DIR (which it reads
         // wide, so any path works). A variable already set wins.
         if (const std::string& aoc = settings::launch().aoc_dir; !aoc.empty()) {
