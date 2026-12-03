@@ -1,7 +1,7 @@
 """Unpack the game's update (tools/game_profile.py: 1.5.0, title 0100F15003E64800 for the US release or
 0100EAE003A5A800 for the Japanese one) from the user's own .nsp or .nsz into a private folder.
 
-    python tools/game_update.py <update.nsp|.nsz> <prod.keys> <out dir>
+    python tools/game_update.py <update.nsp|.nsz> <prod.keys> <out dir> [<title.keys>]
 
 The output is what the runtime and the generator need, decrypted, and nothing else:
   exefs/*                       the update's whole ExeFS. It replaces the base game's: Fire Emblem Warriors 1.5.0 was
@@ -68,13 +68,32 @@ def _bucket_entries(table, entry_size, fmt):
     return out
 
 
-def unpack(path, keys_path, out_dir):
+def _title_keys(path):
+    """title.keys (`<rights id> = <title key>`, hex), for an NSP without its ticket."""
+    keys = {}
+    for k, v in nx.load_keys(path).items():
+        try:
+            if len(v) == 16 and len(bytes.fromhex(k)) == 16:
+                keys[bytes.fromhex(k)] = v
+        except ValueError:
+            pass
+    return keys
+
+
+def unpack(path, keys_path, out_dir, title_keys_path=""):
     path, out_dir = Path(path), Path(out_dir)
     keys = nx.load_keys(keys_path)
     f = path.open("rb")
     read = lambda o, s: (f.seek(o), f.read(s))[1]
     files = nx.parse_pfs0(read, 0)
     tk = _tickets(files, read)
+    if title_keys_path:  # given (empty = not given): keys for the content whose ticket the NSP lacks
+        given = _title_keys(title_keys_path)
+        for name, off, _ in files:  # only this file's rights IDs, so the release below is still this file's
+            if name.endswith(".nca") or name.endswith(".ncz"):
+                rights = nx.xts_dec_sectors(keys["header_key"], read(off, 0x400), 0)[0x230:0x240]
+                if rights in given:
+                    tk.setdefault(rights, given[rights])
     # The release comes from the ticket's rights ID (title ID in its first 8 bytes): US or JP (game_profile.REGIONS).
     region = next((r for r, pid in REGIONS.items() if any(k[:8] == (pid | 0x800).to_bytes(8, "big") for k in tk)), None)
     if region is None:
@@ -192,8 +211,8 @@ def explain(error):
     if isinstance(error, KeyError):
         missing = str(error.args[0]) if error.args else "?"
         if missing.startswith("missing title key"):
-            return ("The update NSP has no ticket (title key) for its content. Dump the update again as an .nsp with "
-                    "its ticket.")
+            return ("The update NSP has no ticket (title key) for its content, and no title.keys gave one. Pick your "
+                    "title.keys, or dump the update again as an .nsp with its ticket.")
         return (f"prod.keys has no '{missing}'. Dump prod.keys again from your console, on a firmware at least as "
                 "new as the one that installed the update, and put it in place of the old one.")
     if isinstance(error, FileNotFoundError):
@@ -204,7 +223,7 @@ def explain(error):
     if text.startswith("Not the game's update"):
         ids = " or ".join(f"{pid | 0x800:016X} ({r})" for r, pid in REGIONS.items())
         return (f"This file is not the update 1.5.0 of Fire Emblem Warriors: expected the update {ids}; other "
-                "releases are not supported.")
+                "releases are not supported. If it is that update and its NSP has no ticket, pick your title.keys.")
     if "PFS0" in text or "NCA3" in text:
         return f"This file is not a readable NSP ({text}). It may be damaged or incomplete; copy it again."
     return f"{type(error).__name__}: {text}" if text else type(error).__name__
@@ -213,7 +232,7 @@ def explain(error):
 def main(argv):
     """Unpacks like unpack(), printing a plain reason on failure; returns the exit code. Used by the build scripts."""
     try:
-        meta = unpack(*argv[:3])
+        meta = unpack(*argv[:4])
     except Exception as e:  # noqa: BLE001 - every failure becomes one readable line
         print(f"update: {explain(e)}", file=sys.stderr, flush=True)
         return 1
@@ -239,4 +258,4 @@ def code_check(exefs):
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:4]))
+    sys.exit(main(sys.argv[1:5]))

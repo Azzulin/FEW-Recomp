@@ -126,6 +126,7 @@ std::string pick_file(const wchar_t*, const wchar_t*, const wchar_t* type_spec, 
 void check() {
     hwfs::nsp::set_paths(settings::launch().nsp_path, settings::launch().keys_path);
     hwfs::nsp::set_update(settings::launch().update_path);
+    hwfs::nsp::set_title_keys(settings::launch().title_keys_path);
     hwfs::nsp::reset();
     std::string err;
     hwfs::nsp::init(g_dir, err);

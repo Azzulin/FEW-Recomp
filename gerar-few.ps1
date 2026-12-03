@@ -18,11 +18,14 @@
   .\gerar-few.ps1 -BaseNsp D:\base.nsp -UpdateNsp D:\upd.nsp -Keys D:\prod.keys -ToolsData D:\cache
                              # arquivos por caminho, com qualquer nome (o setup do RecompLauncher usa assim)
   .\gerar-few.ps1 -NoUi      # sem a janela de progresso (tools\build_ui), so este terminal
+  .\gerar-few.ps1 -TitleKeys D:\title.keys
+                             # NSPs sem ticket: o title.keys (sem ele, o jogo procura um ao lado do prod.keys)
 #>
 [CmdletBinding()]
 param(
     [string]$Jogo,                                                   # padrao: .\Game Files
     [string]$Keys,
+    [string]$TitleKeys,                                              # title.keys para NSPs sem ticket (vazio = nenhum)
     [string]$BaseNsp,                                                # com -UpdateNsp: dispensa -Jogo e os nomes
     [string]$UpdateNsp,
     [string]$ToolsData,                                              # pasta do toolchain privado (padrao: %LOCALAPPDATA%\HWDER)
@@ -105,6 +108,11 @@ if (-not $Keys) { Fail 'prod.keys nao encontrado (em "Game Files" ou na raiz). P
 Write-Host "base  : $($base[0].Name)"
 Write-Host "update: $($upd[0].Name)"
 Write-Host "keys  : $Keys"
+if ($TitleKeys) {
+    if (-not (Test-Path -LiteralPath $TitleKeys -PathType Leaf)) { Fail "title.keys nao encontrado: '$TitleKeys'." }
+    $TitleKeys = (Resolve-Path -LiteralPath $TitleKeys).ProviderPath
+    Write-Host "title : $TitleKeys"
+}
 
 # --- third_party ------------------------------------------------------------------------------------------
 Step 'third_party' 'tools'
@@ -202,8 +210,9 @@ if (-not $SoBuild) {
     if ((Test-Path $stamp) -and ((Get-Content $stamp -Raw).Trim() -eq $sig) -and (Test-Path (Join-Path $data 'update\update.json'))) {
         Write-Host 'ja desempacotado'
     } else {
-        & $py -I -B -X utf8 -c "import sys; sys.path.insert(0, sys.argv[1]); import game_update as g; sys.exit(g.main(sys.argv[2:5]))" `
-            (Join-Path $root 'tools') $upd[0].FullName $Keys (Join-Path $data 'update')
+        $updArgs = @((Join-Path $root 'tools'), $upd[0].FullName, $Keys, (Join-Path $data 'update'))
+        if ($TitleKeys) { $updArgs += $TitleKeys }  # so com ele: um argumento vazio sumiria no Windows PowerShell
+        & $py -I -B -X utf8 -c "import sys; sys.path.insert(0, sys.argv[1]); import game_update as g; sys.exit(g.main(sys.argv[2:6]))" @updArgs
         if ($LASTEXITCODE) { Fail 'Falha ao desempacotar o update (o motivo esta na linha "update:" acima).' }
         Set-Content -LiteralPath $stamp -Value $sig -Encoding utf8
     }
@@ -261,6 +270,7 @@ if ($DlcDir) {
 }
 # aoc_dir vazio: o jogo procura as DLCs na pasta da base.
 $values = [ordered]@{ nsp_path = $base[0].FullName; keys_path = (Resolve-Path -LiteralPath $Keys).ProviderPath; update_path = (Join-Path $data 'update'); aoc_dir = $aoc }
+if ($TitleKeys) { $values['title_keys_path'] = $TitleKeys }  # sem -TitleKeys: o jogo usa o title.keys ao lado do prod.keys
 $lines = if (Test-Path -LiteralPath $ini) { @([IO.File]::ReadAllText($ini, $utf8) -split "\r?\n" | Where-Object { $_ -ne '' }) } else { @('version=2', 'face_labels=1') }
 $seen = @{}
 $o = foreach ($l in $lines) { $k = ($l -split '=', 2)[0]; if ($values.Contains($k)) { if (-not $seen[$k]) { $seen[$k] = 1; "$k=$($values[$k])" } } else { $l } }
