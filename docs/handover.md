@@ -28,7 +28,7 @@ do Deck) e, ao fechar, guarda gravação e log em `<pasta>/recordings/` e devolv
 antes ("Sair do jogo"), a sessão seguinte guarda a sobra como `recordings/recovered-*.bin`. Testado no WSL: `publish`
 com um `few` falso (arquivo copiado, 755, sem CR, catálogo publicado), sessão normal e sessão morta. Não testado no
 Deck. O Deck precisa gerar o jogo de novo com a v0.5.5 (a gravação de compute e dos estágios do `main` exige v0.5.3+).
-GUIDE (seção 6) e CHANGELOG explicam. **Quando o dono trouxer as gravações:** `catalog.py from-amd` em cada uma do
+GUIDE (seção 6) e CHANGELOG explicam. **Publicada em 03/12** (commit `922ba68`, tag `v0.5.5`, CI e Release verdes; rascunho conferido: `SHA256SUMS`, `few-record.sh` 755 e sem CR no tarball e no zip, catálogo igual ao da v0.5.4, `RELEASE` v0.5.5). Build completo a partir do pacote não foi refeito (só o código de publicação mudou, testado no WSL). **Quando o dono trouxer as gravações:** `catalog.py from-amd` em cada uma do
 Deck, `catalog.py merge` com `tools/pipeline_catalog/few-us-1.5.0.bin`, `info`, conferir a frio no PC
 (`cold-candidate.ps1`) e release só com o OK do dono.
 **Gravação do Deck não serve direto no PC:** o RADV não tem D24S8, o runtime desenha a profundidade D24S8 do jogo
