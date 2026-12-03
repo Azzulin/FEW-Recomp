@@ -5,6 +5,7 @@
 import io
 import json
 from pathlib import Path
+import re
 import sys
 import tempfile
 import unittest
@@ -81,6 +82,33 @@ class ProgressTest(unittest.TestCase):
                                b"ERROR: Could not unpack the update.\n"])
         self.assertEqual(p.update_line, "update: prod.keys has no 'titlekek_04'.")
         self.assertTrue(p.error.startswith("ERROR: Could not unpack"))
+
+
+class ToolsFolderTest(unittest.TestCase):
+    """prepare.ps1 puts the Windows toolchain in {data} only when its longest path fits under Windows' limit."""
+
+    def setUp(self):
+        self.text = (manifest.ROOT / "tools" / "recomplauncher" / "prepare.ps1").read_text(encoding="utf-8")
+
+    def value(self, name):
+        m = re.search(r"^\$" + name + r" = '?(\w+)'?", self.text, re.M)
+        self.assertIsNotNone(m, name)
+        return m.group(1)
+
+    def test_budget_was_measured_for_this_toolchain(self):
+        sys.path.insert(0, str(manifest.ROOT / "tools"))
+        import managed_tools
+        key = managed_tools.identity(managed_tools.manifest())[:24]
+        self.assertEqual(self.value("toolPathFor"), key,
+                         "tools/managed_toolchain.json changed: measure the longest path below the tools folder "
+                         "again (docs/recomplauncher.md) and update $toolPathBudget and $toolPathFor in prepare.ps1")
+
+    def test_fits_the_launchers_default_library(self):
+        # The launcher installs into %SystemDrive%\Recomp Library\<game id> by default (no user name in it), and
+        # {data} is <that>\recompdata: a game id of up to 29 characters fits with {data}\cache\t (35 with {data}\t).
+        budget, limit = int(self.value("toolPathBudget")), int(self.value("maxPath"))
+        tools = "C:\\Recomp Library\\" + "x" * 29 + "\\recompdata\\cache\\t"
+        self.assertLessEqual(len(tools) + 1 + budget, limit)
 
 
 class SkipTest(unittest.TestCase):
