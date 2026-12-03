@@ -427,6 +427,16 @@ def start_window_build(python, env):
 
 # ---- Game folder -----------------------------------------------------------------------------------------------
 
+def launcher_settings(out_dir, environ=os.environ):
+    """Under RecompLauncher nothing is written outside the game's folders: the mods folder is {data}/mods
+    (RECOMPLAUNCHER_DATA) instead of ~/.local/share/HWDER/mods. Relative to the game folder, like save_dir=save
+    (few-steam.sh starts the game from there), so moving the game keeps it. Outside the launcher, nothing."""
+    data = environ.get("RECOMPLAUNCHER_DATA") if environ.get("RECOMPLAUNCHER") else ""
+    if not data:
+        return {}
+    return {"mods_dir": os.path.relpath(Path(data).resolve() / "mods", Path(out_dir).resolve())}
+
+
 def write_settings(ini, values, defaults):
     """Sets `values` (paths) in hwder_settings.ini, adds `defaults` only where a key is missing, keeps the rest."""
     lines = ini.read_text(encoding="utf-8", errors="replace").splitlines() if ini.is_file() else []
@@ -481,7 +491,7 @@ def publish(exe, out_dir, base, keys, update_dir, deck):
         shutil.copyfile(catalog, out_dir / "pipeline_catalog.bin")
     if deck and not (out_dir / "hwder_env.txt").exists():
         (out_dir / "hwder_env.txt").write_text(DECK_ENV, encoding="utf-8")
-    defaults = dict(COMMON_SETTINGS, **(DECK_SETTINGS if deck else {}))
+    defaults = dict(COMMON_SETTINGS, **(DECK_SETTINGS if deck else {}), **launcher_settings(out_dir))
     write_settings(out_dir / "hwder_settings.ini",
                    {"nsp_path": str(base), "keys_path": str(keys), "update_path": str(update_dir)}, defaults)
     if not os.access(out_dir / "few", os.X_OK):

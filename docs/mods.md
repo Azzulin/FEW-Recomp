@@ -9,7 +9,7 @@ the same code (`runtime/src/fs/mods.cpp`, `runtime/src/fs/romfs.cpp`).
 | | Default mods folder |
 |---|---|
 | Windows | `mods\` beside `hwder.exe` (Setup: `%LOCALAPPDATA%\HWDER\play\mods`) |
-| Linux | `$XDG_DATA_HOME/HWDER/mods`, else `~/.local/share/HWDER/mods` (Setup rebuilds the exe folder under `~/.cache`, so user data stays out of it, like the saves) |
+| Linux | `$XDG_DATA_HOME/HWDER/mods`, else `~/.local/share/HWDER/mods` (Setup rebuilds the exe folder under `~/.cache`, so user data stays out of it, like the saves); under RecompLauncher, the game's `{data}/mods` (`mods_dir=` set by the setup step) |
 
 `mods_dir=` in `hwder_settings.ini` picks another folder; `HWDER_MODS` overrides both, and
 `HWDER_NO_MODS=1` loads none.
