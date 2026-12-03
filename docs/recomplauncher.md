@@ -48,6 +48,12 @@ Linux rodaria pelo Proton.
   `title_keys_path` no `hwder_settings.ini`. O jogo usa `HWDER_TITLE_KEYS`, senão `title_keys_path`, senão o
   `title.keys` ao lado do `prod.keys` em uso: é o caminho de quem joga fora do launcher, e não serve dentro dele,
   porque o launcher passa uma cópia própria do `prod.keys`, sem nada ao lado. Sem a opção nada muda.
+  No manifesto é a entrada `title-keys` (opcional, `role: "key"`, `.keys`), logo depois do `prod.keys` e pedida só
+  com um NSP escolhido (`requires` em cada formato `nsp`); vai em `prepare.args` como um argumento só,
+  `--title-keys={input:title-keys}`, e em `start.env` como `HWDER_TITLE_KEYS` (o setup diz "Already built" sem
+  regravar o `hwder_settings.ini`, então é a variável que leva ao jogo um `title.keys` escolhido depois). Sem o
+  arquivo escolhido, o launcher deixa de fora o argumento e a variável inteiros. Launchers anteriores ao `requires`
+  que nomeia entrada opcional (SETUP-INPUTS.md) recusam o manifesto.
 
 ## Publicar uma release
 

@@ -42,7 +42,7 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual((keys["role"], keys["shared"]), ("key", "switch.prod-keys"))
         # One argument per file, flag and path together.
         self.assertEqual(m["prepare"]["args"], ["--game={input:game}", "--update={input:update}",
-                                                "--keys={input:keys}"])
+                                                "--keys={input:keys}", "--title-keys={input:title-keys}"])
         self.assertEqual(m["start"]["env"]["HWDER_NSP"], "{input:game}")
         self.assertEqual(m["start"]["env"]["HWDER_AOC_DIR"], "{install}/dlc")
         self.assertTrue(all(i.get("into") == "dlc" for i in m["inputs"] if i["id"].startswith("dlc")))
@@ -51,6 +51,21 @@ class ManifestTest(unittest.TestCase):
         root = json.loads((manifest.ROOT / "recomplauncher.json").read_text(encoding="utf-8"))
         self.assertEqual(root, manifest.manifest("windows"),
                          "run: python tools/recomplauncher/manifest.py --write-root")
+
+    def test_title_keys_only_with_nsps(self):
+        for system in manifest.LAYOUT:
+            m = manifest.manifest(system)
+            ids = [i["id"] for i in m["inputs"]]
+            self.assertEqual(ids.index("title-keys"), ids.index("keys") + 1)
+            tk = m["inputs"][ids.index("title-keys")]
+            self.assertEqual((tk["role"], tk["optional"], tk["formats"]),
+                             ("key", True, [{"type": "file", "extensions": ["keys"]}]))
+            for i in m["inputs"]:  # every NSP format asks for it, nothing else does
+                for f in i.get("formats", []):
+                    self.assertEqual("title-keys" in f.get("requires", []), "nsp" in f.get("extensions", []), i["id"])
+            # One argument, left out whole when the optional file is not picked.
+            self.assertIn("--title-keys={input:title-keys}", m["prepare"]["args"])
+            self.assertEqual(m["start"]["env"]["HWDER_TITLE_KEYS"], "{input:title-keys}")
 
 
 class ProgressTest(unittest.TestCase):

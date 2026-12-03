@@ -254,7 +254,8 @@ appears there, use one of the other paths.
 
 1. Install *Fire Emblem Warriors Recomp* in RecompLauncher.
 2. On the setup screen, pick your **base game NSP**, your **update 1.5.0 NSP** (same release), any **DLC NSPs** you
-   have, and your **`prod.keys`**. File names don't matter here.
+   have, and your **`prod.keys`**. File names don't matter here. If your NSPs were dumped without their tickets,
+   also pick your **`title.keys`** (an optional row).
 3. The setup step ("Getting the extras") downloads the pinned build tools once and builds the game: about an hour
    on a desktop PC, a few hours on a Steam Deck. Keep the Deck plugged in. If it stops, press **Set Up** again: it
    continues where it stopped. If it fails, the last lines say why; **Copy** them into an issue.

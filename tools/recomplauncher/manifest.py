@@ -17,6 +17,10 @@ How it plays from the launcher:
   data), so start also gets {input:game} and the launcher keeps asking for the copy.
 - start: the built game, with the player's files passed in its HWDER_* variables, so moving the game folder or
   the files never leaves a stale path in hwder_settings.ini. DLCs are linked into {install}/dlc before each start.
+- title.keys: optional, asked for with the NSPs (requires), for dumps whose NSPs lack their tickets. The launcher
+  passes its own copy of prod.keys with nothing beside it, so the game cannot find a title.keys there: prepare gets
+  --title-keys (game_update.py needs it for an update without its ticket) and start HWDER_TITLE_KEYS. Left out
+  when not picked.
 """
 import argparse
 import json
@@ -44,10 +48,15 @@ LAYOUT = {
     },
 }
 
+# Only for NSPs without their tickets: optional, and shown only with an NSP picked (each NSP format's requires).
+TITLE_KEYS = {"id": "title-keys", "label": "Your Nintendo Switch title.keys",
+              "help": "Only needed if your NSPs lack their tickets.", "role": "key", "optional": True,
+              "formats": [{"type": "file", "extensions": ["keys"]}]}
+
 
 def manifest(system):
     lay = LAYOUT[system]
-    nsp = [{"type": "file", "extensions": ["nsp"]}]
+    nsp = [{"type": "file", "extensions": ["nsp"], "requires": ["title-keys"]}]
     inputs = [
         {"id": "game", "label": "Your Fire Emblem Warriors base game (.nsp, v0): the US release "
                                "[0100F15003E64000] or the Japanese one [0100EAE003A5A000].",
@@ -66,11 +75,12 @@ def manifest(system):
         "format": 1,
         "name": "Fire Emblem Warriors Recomp",
         "repo": REPO,
-        "inputs": inputs,
+        "inputs": inputs + [TITLE_KEYS],  # after prod.keys
         "prepare": {
             "program": [lay["prepare"]],
             # One argument per file, flag and path together (the launcher's rule for inputs).
-            "args": ["--game={input:game}", "--update={input:update}", "--keys={input:keys}"],
+            "args": ["--game={input:game}", "--update={input:update}", "--keys={input:keys}",
+                     "--title-keys={input:title-keys}"],
             "label": "Building the game from your update (the first time takes about an hour on a PC and a few "
                      "hours on a Steam Deck)",
             "done": ["{install}/" + lay["built"]],
@@ -80,6 +90,7 @@ def manifest(system):
             "env": {
                 "HWDER_NSP": "{input:game}",
                 "HWDER_KEYS": "{input:keys}",
+                "HWDER_TITLE_KEYS": "{input:title-keys}",
                 "HWDER_UPDATE": "{install}/data/update",
                 "HWDER_AOC_DIR": "{install}/dlc",
                 "HWDER_NO_PRELAUNCH": "1",
