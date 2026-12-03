@@ -39,7 +39,9 @@ class ManifestTest(unittest.TestCase):
         self.assertIn("keys", ids)
         self.assertEqual(sum(i.startswith("dlc") for i in ids), manifest.DLC_COUNT)
         keys = next(i for i in m["inputs"] if i["id"] == "keys")
-        self.assertEqual((keys["role"], keys["shared"]), ("key", "switch.prod-keys"))
+        self.assertEqual(keys["role"], "key")
+        self.assertNotIn("shared", keys)  # picked for this game, not the old shared form
+        self.assertEqual(keys["formats"], [{"type": "file", "extensions": ["keys"]}])
         # One argument per file, flag and path together.
         self.assertEqual(m["prepare"]["args"], ["--game={input:game}", "--update={input:update}",
                                                 "--keys={input:keys}"])

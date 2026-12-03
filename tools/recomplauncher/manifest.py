@@ -9,7 +9,7 @@ tries `prepare.program` in order, so one manifest naming both a .bat and a .sh w
 (a .bat runs through Proton on Linux).
 
 How it plays from the launcher:
-- inputs: the base game NSP (US or Japanese), update 1.5.0, up to five DLC NSPs and the shared prod.keys. NSPs
+- inputs: the base game NSP (US or Japanese), update 1.5.0, up to five DLC NSPs and prod.keys. NSPs
   have no content check the launcher knows (its checks are for discs, .nup packages and exefs folders), so the
   setup step checks them itself and says why when a file is wrong.
 - prepare: few-prepare.bat / few-prepare.sh build the game from the update (hours the first time; nothing is
@@ -58,8 +58,9 @@ def manifest(system):
     ]
     inputs += [{"id": f"dlc{i}", "label": f"DLC {i} (.nsp, optional)", "role": "dlc", "optional": True,
                 "formats": nsp, "into": "dlc"} for i in range(1, DLC_COUNT + 1)]
+    # A key is a file the player picks for this game (RecompLauncher 0.95): the shared form is going away.
     inputs.append({"id": "keys", "label": "prod.keys from your own console", "role": "key",
-                   "shared": "switch.prod-keys"})
+                   "formats": [{"type": "file", "extensions": ["keys"]}]})
     game_dir = "{install}/" + lay["game_dir"]
     return {
         "$schema": SCHEMA,

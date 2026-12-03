@@ -21,7 +21,7 @@ Linux rodaria pelo Proton.
 ## Como o jogo roda pelo launcher
 
 - **Entradas** (`inputs`): NSP da base (`game`), NSP do update 1.5.0 (`update`), até 5 DLCs (`dlc1`…`dlc5`, opcionais,
-  `into: "dlc"`) e o `prod.keys` compartilhado (`switch.prod-keys`). O launcher não tem verificação de conteúdo para
+  `into: "dlc"`) e o `prod.keys`, um arquivo escolhido para este jogo (`role: "key"`, `.keys`; a forma compartilhada `switch.prod-keys` sai do launcher). O launcher não tem verificação de conteúdo para
   NSP (as dele são para discos, `.nup` e pastas `exefs`): quem confere é o próprio setup (`game_update.py` diz por que
   um update não serve) e o jogo (a base). Sem `check`, não há selo "Verified Copies".
 - **Setup** (`prepare`): recebe `--game=… --update=… --keys=…`, imprime `progress <0-1> <texto>` (passos do build e
