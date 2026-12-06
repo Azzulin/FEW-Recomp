@@ -109,7 +109,12 @@ dono pedir.
 **Publicado como v0.6.0 (06/12, a pedido do dono)** pelo clone no scratchpad, como antes, **sem o botão "Quit
 to desktop" (#8)**: o clone recebeu os arquivos desta sessão e teve o botão tirado de `overlay.cpp` e
 `display.cpp/.h` (`request_quit`), que seguem só na cópia local; os dois arquivos conferidos com `-fsyntax-only` no
-toolchain do PC. Fora disso a `main` bate com a cópia local.
+toolchain do PC. Fora disso a `main` bate com a cópia local. Release publicada em 06/12 às 15:37 (commit `1afd9a8`):
+CI verde, pacotes conferidos (fonte igual ao commit, sem arquivo do jogo, `SHA256SUMS` certo), `FEW Recomp Setup.exe`
+idêntico ao da v0.5.5 (`f939a564…`). Uma primeira tag `v0.6.0` caiu no commit antigo (o commit falhou: este PC não
+tem identidade global do git; o clone precisa de `git config user.name/user.email`); foi apagada, e o Release que ela
+disparou parou sozinho sem a seção no CHANGELOG, sem criar rascunho. **O modo 40 saiu sem o teste oculto no Deck**
+(o Deck não respondia na rede); é experimental e vem desligado.
 
 Atualizado em 2026-12-03. **Plano "shaders que o catálogo não acha" concluído nas rotas gravadas:** o
 `0580b362…` (último efeito grande da batalha longa) foi gravado e saiu na **v0.5.4**, com o instalador testado de

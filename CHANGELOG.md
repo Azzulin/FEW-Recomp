@@ -1,5 +1,7 @@
 # Changelog
 
+## Unreleased
+
 ## FEW Recomp v0.6.0 (2026-12-06)
 
 - **Experimental 40 fps mode.** *Battle frame rate* in the F1 menu (Display tab, and on the startup screen) now
