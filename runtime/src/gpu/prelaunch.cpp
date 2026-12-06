@@ -207,7 +207,7 @@ void draw(VkExtent2D extent) {
     if (g_first) ImGui::SetNextWindowFocus();
     ImGui::Begin("##prelaunch", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings);
 
-    {   // header: the game's name large, HWDER beside it on the same baseline
+    {   // header: the game's name large, "Recomp" and the version beside it on the same baseline
         const float y = ImGui::GetCursorPosY();
         ImGui::PushFont(overlay::bold_font(), st.FontSizeBase * 1.6f);
         const float big = ImGui::GetTextLineHeight();
@@ -215,7 +215,7 @@ void draw(VkExtent2D extent) {
         ImGui::PopFont();
         ImGui::SameLine(0.0f, st.ItemSpacing.x * 1.5f);
         ImGui::SetCursorPosY(y + big - ImGui::GetTextLineHeight() - 2.0f * s);
-        ImGui::TextDisabled("HWDER %s", hw_version());
+        ImGui::TextDisabled("Recomp %s", hw_version());
     }
     ImGui::Spacing();
 
@@ -228,10 +228,11 @@ void draw(VkExtent2D extent) {
     overlay::section("Save folder");
     overlay::opt_save_folder(false, changed);
     overlay::section("Quick settings");
-    overlay::opt_borderless(changed);
-    overlay::opt_window_size(extent, changed);
-    overlay::opt_internal_res(changed);
-    overlay::opt_interpolation(changed);
+    overlay::opt_frame_rate(changed);
+    if (!overlay::under_gamescope()) {  // gamescope sizes the window itself
+        overlay::opt_borderless(changed);
+        overlay::opt_window_size(extent, changed);
+    }
     overlay::opt_volume(changed);
     ImGui::TextDisabled("Everything else is in the in-game menu (Escape, F1 or hold View).");
     ImGui::PopItemWidth();

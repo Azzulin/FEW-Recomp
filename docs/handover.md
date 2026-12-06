@@ -1,5 +1,116 @@
 # Handover — estado e próximos passos
 
+## Sessão de 2026-12-06: logs do Deck, menu limpo, 40 fps experimental, menos calor (v0.6.0)
+
+**Logs do Deck puxados** (SSH com a chave do Deck em `~/.ssh`; não há `tools/deck/deck.local` nesta cópia, então os
+scripts de `tools/deck` recebem `DECK_HOST`/`DECK_KEY` pelo ambiente) para `build/deck-sessoes/`: `deck-20261205-113753.*` (2 min, só menus) e `deck-20261206-120643.*`
+(17 min, das 12:06 às 12:23, gravando) e o `.ini` do Deck (`hwder_settings-deck-1206.ini`). Hoje a tela estava em
+**60 Hz** (journal: `1280x800@60`, `refresh cycle 16.67ms`): o problema dos 50 Hz de 05/12 não se repetiu. Batalha em
+"60 fps battles" a 1120×630: janelas de 300 quadros com média de 16,6–21,6 ms (`janelas.py`: mediana 17,4 ms, p90
+23,1, só 2 de 60 janelas de batalha acima de 25 ms; em 05/12, a 50 Hz, eram 31 de 83). Nas lutas densas a thread da
+GPU fica em ~19 ms por quadro: o Deck não segura 60 ali. Sem erro, sem `stall:`. O `.ini` do Deck tinha
+`res_scale=0.500` (o dono tentou "Internal resolution 0.5x", que o runtime ignora no FEW: prova de que a opção
+enganava). Gravações novas (`deck-20261205-113753.bin`, `deck-20261206-120643.bin`) ainda não passaram por `from-amd`
+nem `merge`.
+
+**Achados no código do jogo** (detalhes em [few.md](few.md) "Relógio da lógica"): o `g_FrameRate` não é lido por
+ninguém (o `few.md` dizia que a lógica o usava); o passo da lógica é `1/g_TargetFps` (`0x10012bbcc0`, 60,0, gravado
+uma vez no boot), guardado em `sys+0x9cb0` antes de `Display_SetMode`, que roda **uma vez por passo**. Cada passo
+termina no limitador do próprio jogo (`0x1000a5755c`), que gira em `nn::os::YieldThread` até 16,68 ms: no runtime o
+yield volta na hora e um núcleo ficava ocupado o resto do passo.
+
+**Modo 40 refeito (06/12, à tarde).** A primeira versão (`g_TargetFps = 40` + grade de 25 ms) deixou o jogo **em
+câmera lenta no Deck** (o dono jogou e viu): o passo principal seguia o 1/40, mas boa parte do jogo anda por passo,
+e a linha `game clock` dava 1,00x só porque soma o próprio passo. Medido depois no PC: a lógica roda sempre 59,9
+passos/s, e no intervalo 2 o jogo desenha só quando o quadro anterior saiu (modo 30: 33,3 ms por quadro;
+`HWDER_FPS=80` no modo 30: 25,0 ms, mesmos 59,9 passos/s). **Agora:** `g_TargetFps` não é mais tocado; no modo 40
+o jogo fica no modo Qualidade com a configuração de 1280×720 (3/8), `Display_GetPresentInterval` virou gancho e
+responde 2 em tudo (menus e cutscenes também), e o `frame_limit` libera os quadros de intervalo 2 a cada 25 ms
+(`display::set_two_vsync_hz(40)`). Teste no PC (`battle_long`, 150 s): 25,0 ms por quadro do menu à batalha,
+59,8–60,2 passos/s, 1,00x. **Instalado no Deck** (SHA-256 `4eb9e171…`); **ainda sem teste no Deck**: o dono estava
+jogando outro jogo e o teste oculto não roda assim. O texto abaixo descreve a primeira versão (relógio a 40, cutscene
+"grudada" em 60), que foi tirada; a tabela de medições do modo 40 abaixo é dela.
+
+**Feito (compila no Windows; testes abaixo):**
+
+- **Menu F1 e tela de abertura:** tiradas as opções que não fazem nada no FEW: 120 fps (o módulo interp é o
+  `interp_off.cpp`), resolução interna / desbloqueada / ultrawide (presas em 1x, `res_scale_allowed`), Contrast,
+  Bloom, FXAA, Sharpening (dependem do shader de tonemap do HWDE, `0fd5e741…`, que nenhum log do FEW mostra), "Keep
+  props" (`stage_props.cpp` não compila com `HW_GAME_HOOKS=OFF`), o texto do FOV dos oficiais, a ferramenta "Save
+  file" (snapshot/diff, `cheats:`) da aba Tools e o "Choose save file..." (só conhece `zmha.bin`/`zmhasd.bin`; o FEW
+  grava `system`, `scenario0`, `suspend`, `suspend_scenario`; desligado por `kSaveFilePicker` em
+  `save_folder_ui.cpp`). A aba Gameplay mostra a pasta de save real. Sob gamescope (`GAMESCOPE_WAYLAND_DISPLAY`,
+  conferido no Deck) somem janela, tamanho e "60 Hz monitor"; no Linux some o "Use default" do save (apontava para
+  `~/.local/share/HWDER/save`, e as builds do FEW usam `save_dir=save`). Cabeçalho: o nome do jogo no lugar de
+  "HWDER". Os campos continuam no `.ini` (compatibilidade); `HWDER_ALLOW_RES_SCALE` segue para experimentos.
+- **"Battle frame rate" 30 / 40 (experimental) / 60** (aba Display e tela de abertura). `fps40=1` no `.ini`; o
+  `fps60` vence, então o F2 (60 liga/desliga) volta para o 40 ou 30 escolhido. No modo 40 o gancho `Display_SetMode`
+  põe o jogo no modo Desempenho, escreve `g_TargetFps = 40` e `display::set_game_rate(40)` (grade de 25 ms no
+  `frame_limit`); o gancho do limitador segura cada passo em 25 ms. Cutscene em tempo real (`sys+0xa6b2`): volta a 60,
+  que o jogo mostra a 30 como sempre. Os limites de "lento" do relatório de 300 quadros e da detecção do limitador
+  do host acompanham o período (`slow_ms()`: 20 ms a 60, 28 ms a 40).
+- **Menos calor:** gancho `Game_FrameLimiter` (`few_frame_clock.cpp`) dorme até perto do prazo e deixa o original
+  girar só o fim (`HWDER_LIMITER_SPIN=1` volta ao giro, para comparar). `host::sleep_most_of` (margem que segue o
+  atraso medido do temporizador; mínimo 1 ms no Windows, como antes, e 0,1 ms no Linux) agora serve o
+  `hw_sleep_ns` e o `frame_limit`, que giravam 1 ms fixo. O relatório de 300 quadros ganhou
+  `| amdgpu NN C NN.N W` no Linux, e o log ganhou `few: game clock: N steps/s, X.XXx speed` a cada 10 s (1,00x é a
+  velocidade normal; 0,83x seria a tela a 50 Hz com 60 fps).
+- `symbols.txt`/`symbols.sig`: `g_TargetFps` (dado) e `Game_FrameLimiter` (gancho); `debug_flags`:
+  `HWDER_LIMITER_SPIN`; docs: `few.md`, `GUIDE.md` (40 fps, F2, `fps40`), `CHANGELOG.md` (Unreleased),
+  `environment-variables.md` (gerado).
+
+**Medido no Deck** (teste oculto, `testar-no-deck.sh 240 <pasta>`, save vazio, `battle_long.txt`, caches de
+shaders do jogo do dono, `HWDER_THREAD_STATS=10000`; logs e `relogio.py` em `build/deck-sessoes/teste*-1206.*`):
+
+| Teste | Quadro (mediana) | Relógio fora de cutscene | Thread principal | APU (mediana / máx) | Temperatura |
+|---|---|---|---|---|---|
+| 60 fps, limitador antigo (`HWDER_LIMITER_SPIN=1`) | 17,35 ms | 59,9 passos/s, 1,00x | 99% de um núcleo | 10,9 W / 13,0 | 62–74 °C |
+| 60 fps, limitador novo | 17,39 ms | 59,9 passos/s, 1,00x | 24% | 6,1 W / 12,4 | 55–70 °C |
+| 40 fps | 25,00 ms (todas as 13 janelas de batalha) | 40,0 passos/s, 1,00x | 16–24% | 4,5 W / 9,4 | 55–64 °C |
+
+O giro do limitador do jogo custava ~5 W (quase metade da potência da APU nessa rota) sem mudar um quadro. No
+modo 40, pior quadro por janela de batalha 33–41 ms, nenhum acima de 100 ms. **Cutscene em tempo real:** o jogo liga
+e desliga `sys+0xa6b2` a cada passo; a primeira versão do modo 40 alternava o relógio 40/60 a cada passo (2.900
+trocas em 25 s). Corrigido: 60 desde o primeiro passo com o byte até 90 passos sem ele. Mesmo assim a linha
+`game clock` lê ~2x (120 passos/s) dentro da cutscene, **também a 60 fps nativo**: são dois passos por quadro do
+próprio jogo, não câmera rápida. A linha agora diz `N% in a real-time cutscene`.
+
+**Instalado no Deck do dono (06/12):** build da árvore da v0.5.5 do cartão com os arquivos mudados
+(`Games/FEW-Recomp-v0.5.5/.../deck-job-1206.sh`, saída em `Games/FEW-teste-1206`, 3–4 min incremental) copiado para
+`Games/FireEmblemWarriors/few`; o anterior ficou em `few.v20261203` (voltar: renomear). Fontes originais do Deck em
+`Games/FEW-Recomp-v0.5.5/src-before-1206.tar`. O `.ini` do dono não mudou (`fps60=1`): o 40 fps se escolhe no menu.
+Esse binário também leva o botão "Quit to desktop" (#8), que está nos mesmos arquivos e segue sem teste no Linux.
+
+**Build no PC:** o `build.py` chamado direto (script em scratchpad: `gen_main` + `build.py --managed-toolchain
+%LOCALAPPDATA%\hwder\…` + cópia do `few.exe`) recompilou tudo duas vezes (718 passos, ~35 min com 4 jobs): na
+primeira o CMake apagou o cache por causa do caminho do compilador; a causa da segunda não foi investigada. O
+`gerar-few.ps1` não serve nesta cópia sem `-BaseNsp/-UpdateNsp/-Keys`: a pasta `Game Files` está vazia. **Os NSPs
+mudaram de lugar:** estão em `C:\RecompHub\Dumps\Fire Emblem Warriors\`, mas o `Jogar no PC\hwder_settings.ini`
+ainda aponta `nsp_path`/`aoc_dir` para `C:\RecompHub\Jogos\…` (o jogo no PC não abre assim; os testes passaram
+`-Ini "nsp_path=…"`). Teste no PC a 40 fps (`battle_long`, 150 s): 40,0 passos/s, 1,00x, quadros com média de
+25,1 ms, mas 78–90 de 300 acima de 28 ms por janela (o Deck teve 4–14); thread principal ~6%. Quadro da batalha
+salvo por `HWDER_DUMP_FRAMES` (`build/run/dump40/`) certo: HUD, minimapa, efeitos. A captura do `screenshot.ps1`
+saiu branca (1022×569; antes eram 1280×720): problema da captura, não do jogo. O menu novo não foi conferido na tela
+(o dump é tirado antes do menu).
+
+**Atalho da Steam do Deck (06/12, pedido do dono para o teste dos 40 fps):** o atalho "Fire Emblem Warriors" já
+abria `Games/FireEmblemWarriors/few-steam.sh` (o binário novo); a **opção de lançamento de gravação
+(`few-record.sh %command%`) foi tirada**, para o jogo usar o catálogo e não confundir travadas de primeira vez com o
+40 fps. Feito pelo SSH: cópia `shortcuts.vdf.bak-20261206-140547`, `steam -shutdown`, troca só do valor do
+`LaunchOptions` desse atalho, e a sessão do Modo Jogo reabriu a Steam sozinha em 2 s (conferido depois: sem
+`few-record.sh` no arquivo). **O Deck parou de gravar:** para voltar, pôr de novo
+`"<pasta>/few-record.sh" %command%` nas opções de inicialização.
+
+**Falta:** o dono jogar no Deck com "Battle frame rate: 40" e a tela em 40 Hz (menu de desempenho da Steam) e dizer
+se a batalha parece normal (golpes, esquivas, timers do jogo); o relógio mede o passo da lógica, não cada sistema.
+Gravações novas do Deck (`deck-20261205-113753.bin`, `deck-20261206-120643.bin`): `from-amd` e `merge` quando o
+dono pedir.
+
+**Publicado como v0.6.0 (06/12, a pedido do dono)** pelo clone no scratchpad, como antes, **sem o botão "Quit
+to desktop" (#8)**: o clone recebeu os arquivos desta sessão e teve o botão tirado de `overlay.cpp` e
+`display.cpp/.h` (`request_quit`), que seguem só na cópia local; os dois arquivos conferidos com `-fsyntax-only` no
+toolchain do PC. Fora disso a `main` bate com a cópia local.
+
 Atualizado em 2026-12-03. **Plano "shaders que o catálogo não acha" concluído nas rotas gravadas:** o
 `0580b362…` (último efeito grande da batalha longa) foi gravado e saiu na **v0.5.4**, com o instalador testado de
 ponta a ponta antes de publicar (ver "Instalador ... testado").
@@ -28,9 +139,41 @@ do Deck) e, ao fechar, guarda gravação e log em `<pasta>/recordings/` e devolv
 antes ("Sair do jogo"), a sessão seguinte guarda a sobra como `recordings/recovered-*.bin`. Testado no WSL: `publish`
 com um `few` falso (arquivo copiado, 755, sem CR, catálogo publicado), sessão normal e sessão morta. Não testado no
 Deck. O Deck precisa gerar o jogo de novo com a v0.5.5 (a gravação de compute e dos estágios do `main` exige v0.5.3+).
-GUIDE (seção 6) e CHANGELOG explicam. **Publicada em 03/12** (commit `922ba68`, tag `v0.5.5`, CI e Release verdes; rascunho conferido: `SHA256SUMS`, `few-record.sh` 755 e sem CR no tarball e no zip, catálogo igual ao da v0.5.4, `RELEASE` v0.5.5). Build completo a partir do pacote não foi refeito (só o código de publicação mudou, testado no WSL). **Quando o dono trouxer as gravações:** `catalog.py from-amd` em cada uma do
+GUIDE (seção 6) e CHANGELOG explicam. **Publicada em 03/12** (commit `922ba68`, tag `v0.5.5`, CI e Release verdes; rascunho conferido: `SHA256SUMS`, `few-record.sh` 755 e sem CR no tarball e no zip, catálogo igual ao da v0.5.4, `RELEASE` v0.5.5). **Deck atualizado para a v0.5.5 em 03/12** pelo SSH: pacote do Release em `Games/FEW-Recomp-v0.5.5` do cartão, update 1.5.0 enviado do PC (o Deck só tinha o `update/` extraído), ferramentas em `Games/FEW-Recomp-tools` (o armazenamento interno tinha só 3 GB livres; `--tools-dir`), `build-linux.sh --base/--update/--keys --out <pasta do jogo> --no-steam --no-ui` rodado como `systemd-run --user` sem `DISPLAY`/`WAYLAND_DISPLAY` (com eles abre o Konsole, que espera Enter no fim; `nohup` morre quando o SSH cai; assim o `systemd-inhibit` funciona e o Deck não suspende). Build completo a partir do pacote: 55 min, sem erro. Executável antigo em `few.v20261119`. O `update_path` agora aponta para `FEW-Recomp-v0.5.5/.../data/update`: não apagar essa pasta (ou voltar para `update_path=update`). Teste de abertura oculto: catálogo importado, 191 receitas movidas para o D32S8, 377/377 preparadas e 17/17 de cálculo antes do boot, 5 DLCs, primeiro quadro. O Wi-Fi do Deck estava instável (perda de pacotes, ~120 KB/s). Opção de inicialização do atalho da Steam posta pelo SSH em 03/12 (`"<pasta>/few-record.sh" %command%`, no `LaunchOptions` do `shortcuts.vdf`, Steam fechada com `steam -shutdown` e reaberta com `systemd-run --user steam -silent`; cópia `shortcuts.vdf.bak-20261203-143641`): o Deck grava a cada sessão até o dono apagar a opção. **Quando o dono trouxer as gravações:** `catalog.py from-amd` em cada uma do
 Deck, `catalog.py merge` com `tools/pipeline_catalog/few-us-1.5.0.bin`, `info`, conferir a frio no PC
 (`cold-candidate.ps1`) e release só com o OK do dono.
+**Integração da gravação com o RecompLauncher/RecompHub (analisada em 03/12, adiada pelo dono):** o RecompHub
+(`C:\RecompHub`, launcher do dono) lê o mesmo `recomplauncher.json`. O manifesto não tem como pôr um script antes do
+jogo nem settings que virem variável de ambiente; tem `settings` com `"in": "args"` (argumento ao `start`), `actions`
+com `open` (abrir uma pasta de `folders`) e `config` ini (endereçado `Seção/Chave`; arquivo sem seção, como o
+`hwder_settings.ini`, não documentado). Proposta: o runtime aceitar `--record-graphics` (hoje ignora `argv`), gravar
+em `recordings/<aparelho>-<data>.bin` sem tocar no `pipeline_catalog.bin` e manter a lista em uso enquanto grava
+(conferir antes numa gravação no PC que o que é novo continua gravado); no manifesto, setting "Record graphics for the
+project" e action "Open recordings folder"; testar no launcher (modo de teste) e no RecompHub (ver se ele mostra
+`settings`/`actions`). Só fazer quando o dono pedir.
+
+**Jogatina gravando no Deck (05/12, 09:23–09:52, v0.5.5; "picos de instabilidade nos quadros").** Logs e gravações
+copiados para `build/deck-sessoes/` (mais o `hwder.log.20261124` do Deck como `antigo-20261124.log`; script de
+janelas em `build/deck-sessoes/janelas.py <logs>`: agrupa as linhas `display: 300 frames` pelo `vk: frame … dispatches`).
+**Não é regressão da v0.5.x:** na mesma carga (despachos por quadro) o quadro médio é igual ao de 24/11 (300–500:
+25,0 vs 25,5 ms; 500–800: 27,6 vs 28,9 ms) e o custo da thread da GPU por draw também (~13 µs). Esta sessão só teve
+lutas mais densas (17 janelas com 500–800 despachos contra 4). O efeito grande (`0580b362…`, 7 s antes) levou 57 ms
+(só a tradução: o catálogo fica de lado ao gravar, o cache do driver já o tinha). **Causa das oscilações:** a Steam
+põe a tela em **50 Hz** ao abrir o FEW (journal: `drm: selecting mode 800x1280@50Hz` às 09:23, 60 Hz ao fechar;
+desde ~24/11) e o dono joga com "60 fps battles". Menus e luta leve ficam em 20 ms cravados, e como o jogo avança
+por quadro (60 por segundo no modo Desempenho), roda a ~83% da velocidade; a detecção de limitador do host
+(`display.cpp present_image`: `acquire` acima de 20 ms) não pega 50 Hz (o `acquire` fica em 17–20 ms) e só ligou
+no fechamento. Nas lutas densas a GPU pede 25–45 ms por quadro (`wait_serial` de 30–55 ms na thread que aposenta),
+e a 50 Hz cada quadro cai em 20, 40 ou 60 ms (média de 26–44 ms por janela, pior 70–78 ms). As duas paradas de
+~1 s (739 s e 1760 s) foram com o jogo em menu (~275 draws, 2 despachos) e `acquire 971 ms (result 2)`: a Steam
+segurou a imagem (menu da Steam aberto, provavelmente), não o jogo. Recomendado ao dono: 60 Hz no menu de
+desempenho da Steam para o FEW e, para estabilidade, "60 fps battles" desligado (30 fps, o alvo do Deck; 30 fps
+não divide 50 Hz). Ideia não feita (só se o dono pedir): detectar tela abaixo da taxa do jogo (45/50 Hz) e avisar.
+**Gravações dessa jogatina:** `from-amd` e `merge` com o catálogo publicado em
+`build/deck-sessoes/candidato-deck-1205.bin`: 135/248/17 → **151 programas, 284 pipelines, 17 compute**
+(nenhum compute novo). Falta conferir a frio no PC (`cold-candidate.ps1`) antes de copiar para
+`tools/pipeline_catalog`; release só com o OK do dono.
+
 **Gravação do Deck não serve direto no PC:** o RADV não tem D24S8, o runtime desenha a profundidade D24S8 do jogo
 como D32S8 (`host_depth_format`) e é isso que vai na chave do pipeline; a importação só converte D24S8→D32S8. Antes
 do merge, passar cada gravação do Deck por `catalog.py from-amd <saída> <gravação>` (novo em 03/12, com teste:
@@ -56,7 +199,8 @@ abaixo são histórico (a "Começar aqui (2026-11-26)" está desatualizada em re
 
 | Versão | Data | O quê |
 |---|---|---|
-| **v0.5.5** (Latest) | 2026-12-03 | `few-record.sh` na pasta do jogo no Linux/Deck (jogar gravando pela opção de inicialização da Steam); `catalog.py from-amd` |
+| **v0.6.0** (Latest) | 2026-12-06 | Modo 40 fps experimental (intervalo 2 a cada 25 ms, lógica a 60), limitador do jogo dormindo (menos calor), menu F1 só com o que funciona no FEW |
+| v0.5.5 | 2026-12-03 | `few-record.sh` na pasta do jogo no Linux/Deck (jogar gravando pela opção de inicialização da Steam); `catalog.py from-amd` |
 | v0.5.4 | 2026-12-02 | Catálogo com o último efeito grande da batalha longa, `0580b362…` (135/248/17) |
 | v0.5.3 | 2026-12-02 | Catálogo com os estágios gráficos do `main` e 4 compute a mais dos efeitos (134/244/16); gravação diz por que deixou cada shader de fora; compute lido até 1 MB |
 | v0.5.2 | 2026-12-01 | Catálogo com os programas de compute dos efeitos (#4); `pipeline_cache.bin` salvo também quando só há compute novo |
@@ -1207,8 +1351,8 @@ O binário Linux é compilado no PC (WSL2 `archlinux`) e vai pronto para o cart�
   `steam_shortcut.py` preserva esse lançador ao criar o atalho.
 - O atalho na Steam **foi criado** em 2026-11-15 pelo SSH, com o Deck no Modo Jogo e nenhum jogo aberto:
   `sh instalar-no-deck.sh --yes` na pasta do jogo (fecha a Steam; a sessão do Modo Jogo a reabre sozinha; capa
-  baixada). Na biblioteca há outra entrada "Fire Emblem Warriors", a da versão de 3DS pelo Azahar (EmuDeck): a do
-  recomp aponta para `few-steam.sh`. Os testes deixaram `pipeline_cache.bin`/`pipeline_warmup.bin` aquecidos na pasta.
+  baixada). A entrada "Fire Emblem Warriors" da versão de 3DS (EmuDeck) que existia em 11/15 já não está no `shortcuts.vdf`
+  (conferido em 03/12): só a do recomp, que aponta para `few-steam.sh`. Os testes deixaram `pipeline_cache.bin`/`pipeline_warmup.bin` aquecidos na pasta.
 - Envio só de alguns arquivos: `ARQUIVOS="few few-steam.sh" bash tools/deck/enviar-para-deck.sh` (sem conferir os
   ~19 GB de NSPs).
 

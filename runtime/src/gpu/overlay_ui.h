@@ -24,11 +24,12 @@ MenuButtons menu_buttons(const hid::RawPad& pad);
 const char* accept_button_name();  // as printed on the controller in hand
 
 // Settings widgets, bound to settings::; `changed` is set when the user changes one (the caller saves).
-void opt_interpolation(bool& changed);
+void opt_frame_rate(bool& changed);  // battle frame rate: 30 / 40 (experimental) / 60
 void opt_borderless(bool& changed);
 void opt_window_size(VkExtent2D extent, bool& changed);
-void opt_internal_res(bool& changed);
 void opt_volume(bool& changed);
+// Running under gamescope (Steam Deck Gaming Mode and similar): window size and monitor refresh are its business.
+bool under_gamescope();
 // Save folder (save_folder_ui.cpp). `in_game`: the game has started, so a new folder applies on restart.
 void opt_save_folder(bool in_game, bool& changed);
 

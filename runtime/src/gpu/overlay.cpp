@@ -22,6 +22,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <vector>
 #include <string>
 #include <filesystem>
@@ -313,7 +314,9 @@ void toggle_battle_60fps() {
     v.battle_60fps = !v.battle_60fps;
     settings::save();
     hw_log("few: 60 fps battles %s (F2)", v.battle_60fps ? "on" : "off");
-    g_toast = v.battle_60fps ? "60 fps battles: ON (Performance mode)" : "60 fps battles: OFF (30 fps, Quality mode)";
+    g_toast = v.battle_60fps ? "60 fps battles: ON (Performance mode)"
+              : v.fps40      ? "60 fps battles: OFF (40 fps, experimental)"
+                             : "60 fps battles: OFF (30 fps, Quality mode)";
     g_toast_until_ms = host::ticks_ms() + 2500;
 }
 
@@ -415,29 +418,23 @@ void on_swapchain(const std::vector<VkImage>& images, VkFormat fmt) {
 
 static void post_window_change() { display::apply_window_settings(); }
 
-// Save file helpers for the Gameplay and Tools tabs.
-static std::string save_path() {
+// The account folder holding this game's saves (save/<title id>/<user>/: system, scenario0, suspend...), and how
+// many files it has. Empty when the game has not saved yet.
+static std::string save_account_folder(size_t* files) {
     namespace fs = std::filesystem;
     std::error_code ec;
-    for (auto& t : fs::directory_iterator(fs::path(hwfs::active_save_root()), ec))
-        for (auto& u : fs::directory_iterator(t.path(), ec)) {
-            fs::path p = u.path() / HW_GAME_SAVE_MAIN;
-            if (fs::exists(p, ec)) return p.string();
+    *files = 0;
+    for (auto& u : fs::directory_iterator(fs::path(hwfs::active_save_root()) / HW_GAME_TITLE_ID_STR, ec)) {
+        if (!u.is_directory(ec)) continue;
+        size_t n = 0;
+        for (auto& f : fs::directory_iterator(u.path(), ec))
+            if (f.is_regular_file(ec)) n++;
+        if (n) {
+            *files = n;
+            return u.path().string();
         }
-    return "";
-}
-
-static std::vector<unsigned char> read_all(const std::string& p) {
-    std::vector<unsigned char> d;
-    if (FILE* f = fopen(p.c_str(), "rb")) {
-        fseek(f, 0, SEEK_END);
-        long n = ftell(f);
-        fseek(f, 0, SEEK_SET);
-        d.resize(n > 0 ? n : 0);
-        if (n > 0) fread(d.data(), 1, n, f);
-        fclose(f);
     }
-    return d;
+    return "";
 }
 
 // Tooltip for the widget just drawn, shown on mouse hover and on keyboard/gamepad focus, plus a "(?)".
@@ -455,16 +452,39 @@ static void restart_marker(bool pending) {
     else ImGui::TextDisabled("on restart");
 }
 
-void opt_interpolation(bool& changed) {
+// Under gamescope (the Steam Deck's Gaming Mode, Bazzite and other SteamOS-like sessions) the compositor owns the
+// window size and the screen's refresh rate: the window and monitor options do nothing there, so they are hidden.
+bool under_gamescope() {
+#ifdef _WIN32
+    return false;
+#else
+    static const bool on = getenv("GAMESCOPE_WAYLAND_DISPLAY") != nullptr;
+    return on;
+#endif
+}
+
+// Battle frame rate: 30 (Quality mode, the game's native pace), 40 (experimental) or 60 (Performance mode). Stored as
+// fps60 / fps40; fps60 wins, so F2 (60 on/off) returns to whichever of 30 and 40 was chosen.
+void opt_frame_rate(bool& changed) {
     settings::Video& v = settings::video();
-    bool fps120 = v.fps120.load(std::memory_order_relaxed);
-    if (ImGui::Checkbox("120 fps (experimental)", &fps120)) {
-        v.fps120.store(fps120, std::memory_order_relaxed);
-        changed = true;
+    static const char* names[] = {"30 fps (the game's Quality mode)", "40 fps (experimental)", "60 fps (the game's Performance mode)"};
+    const int cur = v.battle_60fps ? 2 : v.fps40 ? 1 : 0;
+    if (ImGui::BeginCombo("Battle frame rate", names[cur])) {
+        for (int i = 0; i < 3; i++)
+            if (ImGui::Selectable(names[i], cur == i)) {
+                v.battle_60fps = i == 2;
+                if (i != 2) v.fps40 = i == 1;
+                changed = true;
+            }
+        ImGui::EndCombo();
     }
-    help("The game keeps its 60 steps per second; between two steps it draws an extra frame with the camera,\n"
-         "characters and objects halfway between them, shown at 120 Hz. Menus and loading screens stay at 60.\n"
-         "Best on a 120 Hz screen or with G-Sync/FreeSync. Very busy views can drop some extra frames.");
+    help("30: the game's Quality mode, its native battle pace (menus run at 60).\n"
+         "40 (experimental): the whole game, menus and cutscenes included, drawn at 40 fps at 1280x720. The game\n"
+         "keeps its 60 steps a second, as in Quality mode, so its speed is normal; each frame shows one or two\n"
+         "steps, so motion is a little less even than at 30 or 60. Best with the screen at 40 Hz (Steam Deck:\n"
+         "Performance menu, Refresh rate 40) and no frame limit.\n"
+         "60: the game's Performance mode, 60 fps battles at 1280x720.\n"
+         "Applies at once. F2 switches 60 fps on and off during play (on the Steam Deck: map a back button to F2).");
 }
 
 void opt_borderless(bool& changed) {
@@ -499,40 +519,10 @@ void opt_window_size(VkExtent2D extent, bool& changed) {
     }
 }
 
-void opt_internal_res(bool& changed) {
-    settings::Video& v = settings::video();
-    static const float steps[] = {0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f, 3.0f};
-    int cur = 2;
-    for (int i = 0; i < 7; i++)
-        if (fabsf(steps[i] - v.res_scale) < 0.01f) cur = i;
-    char label[64];
-    if (v.unlocked_res) snprintf(label, sizeof(label), "Overridden by Unlocked resolution");
-    else snprintf(label, sizeof(label), "%.2fx  (%dx%d)", steps[cur], (int)(1920 * steps[cur]), (int)(1080 * steps[cur]));
-    ImGui::BeginDisabled(v.unlocked_res);
-    if (ImGui::BeginCombo("Internal resolution", label)) {
-        for (int i = 0; i < 7; i++) {
-            char item[64];
-            snprintf(item, sizeof(item), "%.2fx  (%dx%d)", steps[i], (int)(1920 * steps[i]), (int)(1080 * steps[i]));
-            if (ImGui::Selectable(item, cur == i)) {
-                v.res_scale = steps[i];
-                changed = true;
-            }
-        }
-        ImGui::EndCombo();
-    }
-    ImGui::EndDisabled();
-    if (ImGui::Checkbox("Unlocked resolution (fit the window at 16:9)", &v.unlocked_res)) changed = true;
-    help("Scene render targets are allocated at this scale (UI and small post-process targets stay native).\n"
-         "Unlocked = the largest 16:9 size that fits the window; ultrawide gets black side bars, since the game's\n"
-         "camera is fixed at 16:9 and stretching it squeezes the picture. It overrides the scale above.\n"
-         "On a 1920x1080 window that equals 1.00x, i.e. the game's native resolution. Applies immediately.");
-    ImGui::BeginDisabled(!v.unlocked_res);
-    if (ImGui::Checkbox("Fill ultrawide screens (wider camera)", &v.ultrawide)) changed = true;
-    ImGui::EndDisabled();
-    help("With Unlocked resolution on a screen wider than 16:9 (e.g. 21:9): widen the game's camera so the 3D view\n"
-         "fills the whole screen instead of showing black side bars. The HUD stays in a centred 16:9 area.\n"
-         "Applies to the next camera update.");
-}
+// HWDER's "Internal resolution", "Unlocked resolution" and "Fill ultrawide screens" are not offered: Fire Emblem
+// Warriors' compute passes do not support scaled targets, so the renderer holds the scale at 1x
+// (texture_cache.cpp res_scale_allowed; HWDER_ALLOW_RES_SCALE=1 for experiments), and the ultrawide camera hooks
+// Hyrule Warriors' functions (HW_GAME_HOOKS=OFF). The 3D resolution options are in the Graphics tab.
 
 void opt_volume(bool& changed) {
     settings::Audio& a = settings::audio();
@@ -545,23 +535,27 @@ void opt_volume(bool& changed) {
 static void tab_display(VkExtent2D extent, bool& changed) {
     settings::Video& v = settings::video();
     section("Frame rate");
-    opt_interpolation(changed);
-    if (ImGui::Checkbox("Switch monitor to 60 Hz while playing", &v.display_60hz)) {
-        changed = true;
-        display::apply_refresh_rate();
+    opt_frame_rate(changed);
+    if (!under_gamescope()) {
+        if (ImGui::Checkbox("Switch monitor to 60 Hz while playing", &v.display_60hz)) {
+            changed = true;
+            display::apply_refresh_rate();
+        }
+        help("The game renders at 60 fps and its movies at 30 fps. On a 144 Hz panel each frame is shown for\n"
+             "2 or 3 (movies: 4 or 5) refreshes in turn, which looks like stutter. At 60 Hz every frame is\n"
+             "shown exactly once (movies: twice). Reverts when the game exits.");
     }
-    help("The game renders at 60 fps and its movies at 30 fps. On a 144 Hz panel each frame is shown for\n"
-         "2 or 3 (movies: 4 or 5) refreshes in turn, which looks like stutter. At 60 Hz every frame is\n"
-         "shown exactly once (movies: twice). Reverts when the game exits.");
     if (ImGui::Checkbox("VSync (FIFO)", &v.vsync)) {
         changed = true;
         g_swapchain_dirty = true;
     }
     help("Off = mailbox presentation (lowest latency).\nOn = classic vsync; use it if you see tearing.");
 
-    section("Window");
-    opt_borderless(changed);
-    opt_window_size(extent, changed);
+    if (!under_gamescope()) {  // gamescope sizes the window itself
+        section("Window");
+        opt_borderless(changed);
+        opt_window_size(extent, changed);
+    }
 
     section("Overlay");
     if (ImGui::Checkbox("Show frame time", &v.show_fps)) changed = true;
@@ -600,55 +594,20 @@ static void tab_graphics(bool& changed) {
             ImGui::EndCombo();
         }
     }
-    {
-        opt_internal_res(changed);
-        {   // the scale actually in effect (also reflects HWDER_RES_SCALE* overrides and the 0.5x-4x clamp)
-            float sx = ::hwder_render_scale_x(), sy = ::hwder_render_scale_y();
-            int rw = (int)(1920 * sx + 0.5f), rh = (int)(1080 * sy + 0.5f);
-            ImGui::TextDisabled("Rendering 3D at %dx%d (%.2fx x %.2fx)%s", rw, rh, sx, sy,
-                                v.unlocked_res ? "  [unlocked: follows the window]" : "");
-            float cost = sx * sy;  // pixel count relative to native 1920x1080
-            if ((double)rw * rh > 3840.0 * 2160.0 * 1.01)
-                ImGui::TextColored(ImVec4(1.0f, 0.7f, 0.3f, 1.0f), "%dx%d: about %.0fx the native pixel count, expect a large fps drop",
-                                   rw, rh, cost);
-        }
-    }
-
-    section("Picture");
-    if (ImGui::SliderInt("Contrast", &v.contrast, 50, 150, "%d%%", ImGuiSliderFlags_AlwaysClamp)) changed = true;
-    help("Contrast of the 3D picture around mid-grey, applied in the game's own tonemap pass, so the HUD and\n"
-         "menus keep their colours. 100% = the game's look. Applies immediately.");
-    if (ImGui::SliderInt("Bloom", &v.bloom, 0, 200, "%d%%", ImGuiSliderFlags_AlwaysClamp)) changed = true;
-    help("Strength of the glow around bright areas, relative to the game's own (0% = off, 100% = unchanged).\n"
-         "Applies immediately.");
-    if (v.contrast != 100 || v.bloom != 100) {
-        if (ImGui::Button("Reset picture")) {
-            v.contrast = v.bloom = 100;
-            changed = true;
-        }
-    }
-    ImGui::TextWrapped("Using the game's default field of view: wider FOV can misalign officer nameplates.");
-    if (ImGui::Checkbox("Anti-aliasing (FXAA)", &v.fxaa)) changed = true;
-    help("Smooths jagged edges on the 3D picture (the game has no anti-aliasing of its own). The HUD is not\n"
-         "affected. Small GPU cost.");
-    if (ImGui::SliderInt("Sharpening", &v.sharpen, 0, 100, "%d%%", ImGuiSliderFlags_AlwaysClamp)) changed = true;
-    help("Contrast-adaptive sharpening of the 3D picture (0% = off). Counters the game's soft look,\n"
-         "and the softening from FXAA. The HUD is not affected.");
-    if (ImGui::Checkbox("Keep props in big battles", &v.keep_crowd_props)) changed = true;
-    help("Recommended: on. Stops fences, rubble and other small scenery from vanishing during big fights.");
-    if (ImGui::Checkbox("60 fps battles (the game's Performance mode)", &v.battle_60fps)) changed = true;
-    help("On: the game runs in its own Performance display mode, 60 fps in battle (menus are 60 either way).\n"
-         "Off: Quality mode, 30 fps battles and slightly longer character draw distance. Applies at once.\n"
-         "F2 switches it during play (on the Steam Deck: map a back button to F2 in the controller layout).");
+    // HWDER's Picture options (contrast, bloom, FXAA, sharpening) found Hyrule Warriors' final tonemap pass by its shader
+    // key (vk_renderer.h kPictureShaders), which Fire Emblem Warriors never draws, and "Keep props in big battles"
+    // hooks a Hyrule Warriors function (HW_GAME_HOOKS=OFF): none of them did anything here, so they are not offered.
+    section("3D resolution");
+    ImGui::TextDisabled("The game's own render sizes: 1920x1080 in Quality mode (30 fps), 1280x720 in Performance mode.");
     if (ImGui::Checkbox("1080p at 60 fps", &v.full_res_60)) changed = true;
     help("With 60 fps battles: render the 3D at the Quality mode's 1920x1080 instead of the Performance mode's\n"
          "1280x720. Needs a strong GPU to hold 60 fps in big fights. Takes effect at launch.");
     if (ImGui::Checkbox("720p at 30 fps", &v.low_res_30)) changed = true;
-    help("Without 60 fps battles: render the 3D at the Performance mode's 1280x720 instead of 1920x1080. For\n"
+    help("With 30 fps battles: render the 3D at the Performance mode's 1280x720 instead of 1920x1080. For\n"
          "small screens and weaker GPUs (on by default on the Steam Deck, whose screen is 1280x800).\n"
          "Takes effect at launch.");
     if (ImGui::Checkbox("Lower 3D resolution (1120x630)", &v.res_630p)) changed = true;
-    help("When the 3D renders at 1280x720 (Performance mode, or \"720p at 30 fps\"): use the game's own lower\n"
+    help("When the 3D renders at 1280x720 (60 or 40 fps, or \"720p at 30 fps\"): use the game's own lower\n"
          "dynamic-resolution step, 1120x630, for about a quarter fewer pixels. The HUD stays sharp. For more\n"
          "speed on weaker GPUs such as the Steam Deck's. Applies at once.");
 
@@ -846,7 +805,8 @@ static void tab_input(bool& changed) {
             {"Right stick", "Arrow keys"},
             {"D-pad", "1 2 3 4"},
             {"Stick clicks", "Z / C"},
-            {"HWDER menu", "Escape or F1"},
+            {"This menu", "Escape or F1"},
+            {"60 fps battles on / off", "F2"},
         };
         for (auto& r : rows) {
             ImGui::TableNextRow();
@@ -896,8 +856,10 @@ static void tab_gameplay(bool& changed) {
 
     // HWDER's "import unlocks from a reference save" wrote bytes in Hyrule Warriors' save layout; it is not offered
     // here until this game's save format is known.
-    std::string sp = save_path();
-    ImGui::TextDisabled("%s", sp.empty() ? "no save found in the save folder" : sp.c_str());
+    size_t files = 0;
+    const std::string sp = save_account_folder(&files);
+    if (sp.empty()) ImGui::TextDisabled("No save yet in the save folder.");
+    else ImGui::TextDisabled("Save in use: %s (%zu files)", sp.c_str(), files);
 }
 
 // Mods (fs/mods.h): what the mods folder holds, which ones this run loaded, and on/off for the next launch.
@@ -1057,35 +1019,8 @@ static void tab_tools(bool& changed) {
     ImGui::TextDisabled("%s", version);
     ImGui::SameLine();
     if (ImGui::SmallButton("Copy")) ImGui::SetClipboardText(version);
-
-    section("Save file");
-    static std::string status;
-    static std::vector<std::pair<size_t, size_t>> clusters;
-    std::string sp = save_path();
-    if (ImGui::Button("Snapshot save")) {
-        auto d = read_all(sp);
-        if (FILE* f = fopen("save_snapshot.bin", "wb")) { fwrite(d.data(), 1, d.size(), f); fclose(f); }
-        status = "snapshot taken (" + std::to_string(d.size()) + " bytes)";
-    }
-    ImGui::SameLine();
-    if (ImGui::Button("Diff vs snapshot")) {
-        auto a = read_all("save_snapshot.bin"), b = read_all(sp);
-        clusters.clear();
-        size_t n = std::min(a.size(), b.size()), start = SIZE_MAX, prev = 0, total = 0;
-        for (size_t i = 0; i < n; i++) {
-            if (a[i] == b[i]) continue;
-            total++;
-            if (start == SIZE_MAX) start = i;
-            else if (i - prev > 64) { clusters.push_back({start, prev}); start = i; }
-            prev = i;
-        }
-        if (start != SIZE_MAX) clusters.push_back({start, prev});
-        status = std::to_string(total) + " bytes changed in " + std::to_string(clusters.size()) + " regions";
-        for (auto& c : clusters) hw_log("cheats: save changed 0x%zx-0x%zx (%zu bytes)", c.first, c.second, c.second - c.first + 1);
-    }
-    if (!status.empty()) ImGui::TextWrapped("%s", status.c_str());
-    for (size_t i = 0; i < clusters.size() && i < 8; i++)
-        ImGui::TextDisabled("  0x%zx - 0x%zx (%zu bytes)", clusters[i].first, clusters[i].second, clusters[i].second - clusters[i].first + 1);
+    // HWDER's "Save file" snapshot / diff (a research aid for Hyrule Warriors' save layout, logged as cheats:) is
+    // not offered here.
 }
 
 static void build_ui(VkExtent2D extent) {
@@ -1131,15 +1066,15 @@ static void build_ui(VkExtent2D extent) {
     ImGui::Begin("HWDER", nullptr,
                  ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings);
 
-    {   // header: large title, game name beside it on the same baseline
+    {   // header: the game's name large, "Recomp" beside it on the same baseline (as on the startup screen)
         const float y = ImGui::GetCursorPosY();
         ImGui::PushFont(g_font_bold, st.FontSizeBase * 1.6f);
         const float big = ImGui::GetTextLineHeight();
-        ImGui::TextColored(kGold, "HWDER");
+        ImGui::TextColored(kGold, HW_GAME_NAME);
         ImGui::PopFont();
         ImGui::SameLine(0.0f, st.ItemSpacing.x * 1.5f);
         ImGui::SetCursorPosY(y + big - ImGui::GetTextLineHeight() - 2.0f * s);
-        ImGui::TextDisabled(HW_GAME_NAME);
+        ImGui::TextDisabled("Recomp");
         // The build's version (git describe, as the setup package is named), right-aligned on the same line.
         const char* ver = hw_version();
         ImGui::SameLine();

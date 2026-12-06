@@ -18,7 +18,9 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <cwchar>
 #include <cmath>
 #include <thread>
@@ -55,7 +57,7 @@ static std::mutex g_status_lock;
 static std::string g_status = "booting";
 static std::atomic<u64> g_last_guest_frame{0};
 static double g_present_ms = 0, g_limiter_ms = 0;  // accumulated per 300 frames
-static u32 g_dropped = 0, g_acquire_waits = 0;      // per 300 frames: frames not shown / acquires over 20 ms
+static u32 g_dropped = 0, g_acquire_waits = 0;      // per 300 frames: frames not shown / slow acquires (slow_ms())
 static bool g_acquire_timed_out = false;            // the last present() gave up waiting for a swapchain image
 static bool g_acquire_gpu_idle = false;             // the last present() found the previous present finished on the GPU
 // Host frame limiter detection (gamescope's, in the Steam Deck's performance menu). Frames are dropped only
@@ -63,6 +65,58 @@ static bool g_acquire_gpu_idle = false;             // the last present() found 
 // is worth waiting a few ms for, and dropping it shows the previous frame twice.
 static int g_host_limit_score = 0;
 static bool g_host_limited = false;
+// Release rate of swap-interval-2 frames: 0 = two 60 Hz slots (30 fps), 40 = every 25 ms in the 40 fps mode
+// (game/few_display_mode.cpp sets it every logic step). The "slow" thresholds below follow it.
+static std::atomic<u32> g_two_vsync_hz{0};
+void set_two_vsync_hz(u32 hz) {
+    if (hz && (hz < 31 || hz > 59)) return;
+    if (g_two_vsync_hz.exchange(hz) != hz)
+        hw_log("display: swap interval 2 frames every %.1f ms%s", hz ? 1000.0 / hz : 2000.0 / 60.0, hz ? " (40 fps mode)" : "");
+}
+u32 two_vsync_hz() { return g_two_vsync_hz.load(std::memory_order_relaxed); }
+// A frame or an acquire slower than this is "slow": 20 ms (a third of a 60 Hz period late); 28 ms in the 40 fps mode,
+// whose frames are 25 ms apart and whose screen refreshes every 25 ms.
+static double slow_ms() {
+    const u32 hz = two_vsync_hz();
+    return (hz ? 1000.0 / hz : 1000.0 / 60.0) + 10.0 / 3.0;
+}
+
+// Heat and power for the 300-frame report: the amdgpu sensor's temperature and package power (on the Steam Deck's
+// APU, CPU and GPU together). Linux only; empty when there is no amdgpu sensor. Read every ~5 s.
+static std::string host_sensors() {
+#ifdef _WIN32
+    return {};
+#else
+    static const std::string dir = [] {
+        std::error_code ec;
+        for (const auto& e : std::filesystem::directory_iterator("/sys/class/hwmon", ec)) {
+            char name[32] = {};
+            if (FILE* f = fopen((e.path() / "name").c_str(), "r")) {
+                if (!fgets(name, sizeof(name), f)) name[0] = 0;
+                fclose(f);
+            }
+            if (!strncmp(name, "amdgpu", 6)) return e.path().string();
+        }
+        return std::string();
+    }();
+    if (dir.empty()) return {};
+    auto value = [&](const char* file) -> long long {
+        long long v = -1;
+        if (FILE* f = fopen((dir + "/" + file).c_str(), "r")) {
+            if (fscanf(f, "%lld", &v) != 1) v = -1;
+            fclose(f);
+        }
+        return v;
+    };
+    const long long milli_c = value("temp1_input");
+    long long micro_w = value("power1_average");
+    if (micro_w < 0) micro_w = value("power1_input");
+    char out[64] = {};
+    if (milli_c >= 0 && micro_w >= 0) snprintf(out, sizeof(out), " | amdgpu %lld C %.1f W", milli_c / 1000, micro_w / 1e6);
+    else if (milli_c >= 0) snprintf(out, sizeof(out), " | amdgpu %lld C", milli_c / 1000);
+    return out;
+#endif
+}
 
 #define VKCHECK(x)                                                                   \
     do {                                                                             \
@@ -697,8 +751,10 @@ static void frame_limit(u32 interval, u32 release_hz) {
     // The presenter runs at a fixed 60 Hz like the console's display. A swap interval of 2 means the
     // frame stays up for two vsyncs: pace such a present two slots ahead instead of re-targeting the
     // limiter to 30 fps (the title screen alternates 1/2 every second, which made that stutter).
-    // The game is frame-locked (its logic advances per released frame), so the release grid stays at
-    // 60 Hz whatever the display runs at; HWDER_FPS exists only for experiments.
+    // At interval 1 the game is frame-locked (its logic advances per released frame), so the release grid
+    // stays at 60 Hz whatever the display runs at; HWDER_FPS exists only for experiments. At interval 2 the
+    // game keeps its 60 logic steps a second and draws when the previous frame is done, so the 40 fps mode
+    // releases those frames every 25 ms instead of 33 (two_vsync_hz(), game/few_display_mode.cpp).
     // GI rate is attached to the queued frame, not inferred from the producer's current state: the
     // compositor can lag across battle/menu transitions. Native experiments keep their old semantics.
     double fps = release_hz ? (double)release_hz : (env ? atof(env) : 60.0);
@@ -726,6 +782,7 @@ static void frame_limit(u32 interval, u32 release_hz) {
     host::counter(&now);
     s64 period = (s64)(freq.QuadPart / fps);
     s64 step = period * slots;
+    if (const u32 two = two_vsync_hz(); two && slots == 2 && !release_hz && !env) step = freq.QuadPart / two;
     // `next` is the virtual vblank grid: the slot of the previous present. This frame is due `step` later.
     // In steady state we arrive a little before that (the game produced its frame right after we released
     // the previous buffer). A frame up to one period late keeps the grid: it is shown at once and the next
@@ -748,13 +805,14 @@ static void frame_limit(u32 interval, u32 release_hz) {
     g_present_deadline = next.QuadPart + step;
     s64 wait = next.QuadPart - now.QuadPart;
     if (wait <= 0) return;
-    s64 sleep_100ns = wait * 10000000 / freq.QuadPart - 10000;
-    if (sleep_100ns > 0) {
-        host::sleep_ns(sleep_100ns * 100);
+    // The timer covers all but a short margin (1 ms on Windows, a few tenths of a ms on Linux), then a spin to
+    // the slot: the spin was a fixed millisecond per frame, a busy core on a handheld for nothing.
+    host::sleep_most_of((s64)((long double)wait * 1e9L / freq.QuadPart));
+    {
         host::Counter woke;
         host::counter(&woke);
-        // How late the timer woke us relative to the requested due time (pacing diagnostics).
-        g_trace_overshoot_ms = ((woke.QuadPart - now.QuadPart) * 1000.0 / freq.QuadPart) - sleep_100ns / 10000.0;
+        // How far past the slot the timer woke us (pacing diagnostics; 0 when it woke early, as it should).
+        g_trace_overshoot_ms = woke.QuadPart > next.QuadPart ? (woke.QuadPart - next.QuadPart) * 1000.0 / freq.QuadPart : 0.0;
     }
     do host::counter(&now);
     while (now.QuadPart < next.QuadPart);
@@ -843,7 +901,7 @@ static u64 present(VkImage src, u32 w, u32 h, const VkClearColorValue& bg, VkSem
     host::counter(&tc);
     g_trace_fence_ms = (tb.QuadPart - ta.QuadPart) * 1000.0 / tf.QuadPart;
     g_trace_acq_ms = (tc.QuadPart - tb.QuadPart) * 1000.0 / tf.QuadPart;
-    if (g_trace_acq_ms > 20) g_acquire_waits++;
+    if (g_trace_acq_ms > slow_ms()) g_acquire_waits++;
     // Acquire waits up to the slot bound are counted in the 300-frame report; one line each flooded the log.
     if (g_trace_fence_ms > 20 || g_trace_acq_ms > 50)
         hw_log("display: slow: swapchain fence wait %.0f ms, acquire %.0f ms (result %d)", g_trace_fence_ms, g_trace_acq_ms, (int)r);
@@ -989,13 +1047,13 @@ void present_image(VkImage image, u32 width, u32 height, u32 swap_interval, VkSe
             double ms = (now.QuadPart - last.QuadPart) * 1000.0 / freq.QuadPart;
             sum += ms;
             worst = std::max(worst, ms);
-            if (ms > 20.0) slow++;
+            if (ms > slow_ms()) slow++;
             if (ms > 100.0) hw_log("display: slow frame (%.0f ms since the previous present)", ms);
             if (++n == 300) {
-                hw_log("display: 300 frames: avg %.2f ms, worst %.1f ms, %u frames over 20 ms | per frame: present %.1f ms, limiter %.1f ms"
-                       " | %u not shown, %u acquires over 20 ms%s",
-                       sum / n, worst, slow, g_present_ms / n, g_limiter_ms / n, g_dropped, g_acquire_waits,
-                       g_host_limited ? " (host frame limiter)" : "");
+                hw_log("display: 300 frames: avg %.2f ms, worst %.1f ms, %u frames over %.0f ms | per frame: present %.1f ms, limiter %.1f ms"
+                       " | %u not shown, %u acquires over %.0f ms%s%s",
+                       sum / n, worst, slow, slow_ms(), g_present_ms / n, g_limiter_ms / n, g_dropped, g_acquire_waits, slow_ms(),
+                       g_host_limited ? " (host frame limiter)" : "", host_sensors().c_str());
                 sum = worst = 0;
                 n = slow = 0;
                 g_present_ms = g_limiter_ms = 0;
@@ -1025,7 +1083,7 @@ void present_image(VkImage image, u32 width, u32 height, u32 swap_interval, VkSe
         // Detection: with the GPU done and a 60 Hz FIFO host, an image is free within a vblank. A wait over
         // 20 ms (or a dropped frame) then means the host shows frames slower; quick acquires clear it.
         bool was = g_host_limited;
-        if (g_acquire_gpu_idle && (g_acquire_timed_out || g_trace_acq_ms > 20.0)) g_host_limit_score += 3;
+        if (g_acquire_gpu_idle && (g_acquire_timed_out || g_trace_acq_ms > slow_ms())) g_host_limit_score += 3;
         else if (g_trace_acq_ms < 2.0) g_host_limit_score--;
         g_host_limit_score = std::max(0, std::min(g_host_limit_score, 60));
         if (g_host_limit_score >= 15) g_host_limited = true;

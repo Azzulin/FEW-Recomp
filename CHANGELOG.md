@@ -1,6 +1,22 @@
 # Changelog
 
-## Unreleased
+## FEW Recomp v0.6.0 (2026-12-06)
+
+- **Experimental 40 fps mode.** *Battle frame rate* in the F1 menu (Display tab, and on the startup screen) now
+  offers 30, 40 or 60 fps. At 40 the whole game is drawn at 40 fps at 1280×720 while its logic keeps its usual 60
+  steps a second, as in the 30 fps mode, so it runs at its normal speed. Meant for the Steam Deck with the screen at
+  40 Hz: smoother than 30 and much lighter than 60. F2 still switches 60 fps on and off and goes back to 30 or 40.
+- **Less heat on the Steam Deck and other handhelds.** The game waits for each of its logic steps by spinning on a
+  CPU core; it now sleeps until just before the step is due, so that core is free most of the time (in menus and
+  light scenes nearly all of it). On Linux the runtime's own short waits also end with a much shorter spin. The CPU
+  and GPU share one power budget, so the GPU gets more of it. The log now shows the APU's temperature and power and
+  the game's speed (`game clock`) every few seconds.
+- **The F1 menu only shows options that work in this game.** Removed: 120 fps, internal and unlocked resolution,
+  ultrawide, contrast, bloom, anti-aliasing (FXAA), sharpening, "Keep props in big battles" and the save file
+  snapshot tool. They came from the project this port is built on and were tied to that game, so they did nothing
+  here. The save file picker is off too: it only knew the other game's save files. On the Steam Deck the window
+  and monitor options are hidden (Steam's Gaming Mode controls both), and "Use default" for the save folder no longer
+  appears on Linux, where it pointed away from the game's own save folder.
 
 ## FEW Recomp v0.5.5 (2026-12-03)
 

@@ -67,4 +67,10 @@ void set_status(const std::string& s);
 void client_size(unsigned* w, unsigned* h);  // current swapchain / window client size (0 if none yet)
 double monitor_hz();
 
+// How often frames the game asks to show for two vsyncs (swap interval 2) are released: 0 = every second 60 Hz slot
+// (30 fps, the console's way), 40 = every 25 ms (the 40 fps mode; game/few_display_mode.cpp sets it every logic step).
+// The game keeps its 60 logic steps a second at interval 2 and draws when the previous frame is done.
+void set_two_vsync_hz(u32 hz);
+u32 two_vsync_hz();
+
 }  // namespace display
