@@ -62,7 +62,8 @@ Linux rodaria pelo Proton.
   `few_build.py --title-keys`, que o passam ao `game_update.py` (um update sem ticket se desempacota com ele) e gravam
   `title_keys_path` no `hwder_settings.ini`. O jogo usa `HWDER_TITLE_KEYS`, senão `title_keys_path`, senão o
   `title.keys` ao lado do `prod.keys` em uso: é o caminho de quem joga fora do launcher, e não serve dentro dele,
-  porque o launcher passa uma cópia própria do `prod.keys`, sem nada ao lado. Sem a opção nada muda.
+  porque cada chave é um arquivo escolhido para o jogo e nada garante um `title.keys` ao lado do `prod.keys` que o
+  launcher passa. Sem a opção nada muda.
   No manifesto é a entrada `title-keys` (opcional, `role: "key"`, `.keys`), logo depois do `prod.keys` e pedida só
   com um NSP escolhido (`requires` em cada formato `nsp`); vai em `prepare.args` como um argumento só,
   `--title-keys={input:title-keys}`, e em `start.env` como `HWDER_TITLE_KEYS` (o setup diz "Already built" sem

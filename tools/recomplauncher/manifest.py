@@ -18,8 +18,8 @@ How it plays from the launcher:
   data), so start also gets {input:game} and the launcher keeps asking for the copy.
 - start: the built game, with the player's files passed in its HWDER_* variables, so moving the game folder or
   the files never leaves a stale path in hwder_settings.ini. DLCs are linked into {install}/dlc before each start.
-- title.keys: optional, asked for with the NSPs (requires), for dumps whose NSPs lack their tickets. The launcher
-  passes its own copy of prod.keys with nothing beside it, so the game cannot find a title.keys there: prepare gets
+- title.keys: optional, asked for with the NSPs (requires), for dumps whose NSPs lack their tickets. Each key is a
+  file picked for this game, so nothing puts a title.keys beside the prod.keys the launcher passes: prepare gets
   --title-keys (game_update.py needs it for an update without its ticket) and start HWDER_TITLE_KEYS. Left out
   when not picked.
 """
