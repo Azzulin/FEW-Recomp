@@ -34,6 +34,14 @@ class BuildLock(unittest.TestCase):
             local_appdata = os.path.expandvars(winreg.QueryValueEx(key, "Local AppData")[0])
         self.assertEqual(build_lock.lock_path(), Path(local_appdata) / "hwder/build.lock")
 
+    def test_recomplauncher_keeps_the_lock_in_the_games_data(self):
+        with tempfile.TemporaryDirectory() as directory:
+            with patch.dict(os.environ, {"RECOMPLAUNCHER": "1", "RECOMPLAUNCHER_DATA": directory}):
+                self.assertEqual(build_lock.lock_path(), Path(directory) / "cache" / "build.lock")
+            with patch.dict(os.environ, {"RECOMPLAUNCHER_DATA": directory}):
+                os.environ.pop("RECOMPLAUNCHER", None)
+                self.assertNotEqual(build_lock.lock_path().parent, Path(directory) / "cache")
+
     def test_single_file_compile_is_inside_shared_lock(self):
         events = []
         @contextmanager

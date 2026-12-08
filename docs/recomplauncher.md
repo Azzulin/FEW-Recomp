@@ -12,7 +12,7 @@ o jogo na máquina do jogador, a partir dos arquivos dele, como `gerar-few.ps1` 
 |---|---|
 | `tools/recomplauncher/manifest.py` | Gera o `recomplauncher.json` de cada sistema (fonte única). `--write-root` reescreve o da raiz (layout do Windows), usado só pelas ferramentas de desenvolvedor do launcher ("Add a build" de uma pasta local) |
 | `tools/recomplauncher/package.py` | Monta os assets da release a partir de um checkout git limpo |
-| `few-prepare.bat` → `tools/recomplauncher/prepare.ps1` | Setup no Windows: chama `gerar-few.ps1 -BaseNsp -UpdateNsp -Keys -ToolsData` |
+| `few-prepare.bat` → `tools/recomplauncher/prepare.ps1` | Setup no Windows: chama `gerar-few.ps1 -BaseNsp -UpdateNsp -Keys -ToolsData {data}\cache\t` |
 | `few-prepare.sh` → `tools/recomplauncher/prepare.py` | Setup no Linux e no Deck: chama `tools/linux/few_build.py --base --update --keys --no-steam --tools-dir` |
 
 O manifesto é um por sistema porque o launcher tenta `prepare.program` em ordem: um `.bat` listado num manifesto do
@@ -31,11 +31,24 @@ Linux rodaria pelo Proton.
   repetidos depois de uma linha em inglês, e a linha `update:` do `game_update.py` fica por último). Antes de
   compilar compara `RELEASE` + caminho/tamanho/data do update com `few-build.json` na pasta do jogo: igual, imprime
   `progress 1 Already built`. O carimbo é apagado antes do build e escrito só no fim.
-- **Ferramentas**: no Linux, em `{data}/cache/tools` (`RECOMPLAUNCHER_DATA`), apagadas ao desinstalar o jogo no
-  launcher. No Windows, em `%LOCALAPPDATA%\HWDER`, o padrão do `gerar-few.ps1` (compartilhado com builds à mão),
-  **não** em `{data}`: o toolchain cria arquivos até ~190 caracteres abaixo da pasta dele, e com a pasta de jogo do
-  launcher o caminho passa de 260 e o Windows não carrega a DLL (medido: `_cffi_backend`, "nome do arquivo muito
-  grande"). Fica para trás ao desinstalar (~1 GB). `FEW_TOOLS_DATA` muda o lugar (testes). O `gerar-few.ps1` baixa o
+- **Nada fora de `{install}` e `{data}`** (regra do launcher): as ferramentas ficam nas pastas do jogo e saem com ele
+  ao desinstalar; a trava do build (`tools/build_lock.py`) fica em `{data}/cache/build.lock`, uma por jogo, em vez
+  de `%LOCALAPPDATA%\hwder` ou `~/.local/state/hwder`; no Linux, os mods ficam em `{data}/mods` (o
+  `few_build.py` grava `mods_dir=../recompdata/mods` no `hwder_settings.ini`, relativo como o `save_dir=save`) em vez
+  de `~/.local/share/HWDER/mods`. No Windows os mods já ficam em `Jogar no PC\mods`. Fora do launcher nada muda.
+- **Ferramentas**: no Linux, em `{data}/cache/tools` (`RECOMPLAUNCHER_DATA`). No Windows, numa pasta curta em
+  `{data}`: `{data}\cache\t` se couber, senão `{data}\t` (o `prepare.ps1` passa `-ToolsData`; sob o launcher o
+  `gerar-few.ps1` para sem ele, nunca procura nem instala em `%LOCALAPPDATA%`). O toolchain cria arquivos até
+  **192 caracteres** abaixo da pasta dele (medido durante a instalação, em `managed-tools\<id>.partial-<x>\output\…`,
+  contando o `<llvm>\bin\..\` do clang), e um caminho acima de 259 o Windows não abre (medido: `_cffi_backend`,
+  "nome do arquivo muito grande"); compiladores e linkers não aceitam caminhos longos de forma confiável. Então
+  `{data}\cache\t` vai até 66 caracteres (pasta do jogo até 47; com `{data}\t`, até 53). A pasta padrão do
+  launcher, `C:\Recomp Library\<id do jogo>` (sem o nome do usuário), cabe com o id até 29 caracteres (35 com
+  `{data}\t`). Pasta funda demais: o setup para antes de instalar e diz para mover o jogo para uma pasta mais curta. Ao trocar o toolchain (`tools\managed_toolchain.json`)
+  meça de novo o caminho mais longo (os nomes dos zips mais o prefixo acima) e atualize `$toolPathBudget` e
+  `$toolPathFor` no `prepare.ps1`; o teste avisa. Fora do launcher, em `%LOCALAPPDATA%\HWDER`, o padrão do
+  `gerar-few.ps1`. Quem já jogava pelo launcher ganha o toolchain de novo uma vez, em `{data}`; o antigo em
+  `%LOCALAPPDATA%\HWDER` pode ser apagado (~1 GB). `FEW_TOOLS_DATA` muda o lugar (testes). O `gerar-few.ps1` baixa o
   Python embutível fixado em `tools/managed_toolchain.json` (SHA-256 conferido) e com ele roda o
   `managed_tools.py --install`; o jogador não precisa de Python nem de git (o pacote traz o `third_party`). Erro de
   caminho longo, em qualquer idioma, termina com uma linha em inglês dizendo para usar uma pasta mais curta.
