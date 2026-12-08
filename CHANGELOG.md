@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **RecompLauncher: prod.keys is picked for this game** (#9, thanks Xarishark). The launcher is retiring its shared
+  key file, so the setup screen now asks for `prod.keys` as a file of its own. The launcher also checks the base
+  game's title ID (US or Japanese), so it refuses another game's NSP right away and shows the Verified Copies mark.
+- **RecompLauncher: nothing is left outside the game's folders** (#10, thanks Xarishark). Under RecompLauncher, the
+  Windows build tools now live in the game's folder and are removed when you uninstall it. They download once more
+  on the next setup. You can delete the old `%LOCALAPPDATA%\HWDER` folder (about 1 GB) unless you also build by hand
+  with `gerar-few.ps1`. If the game's folder is too deep for Windows' path limit, setup now says so before
+  downloading anything. On Linux the launcher's mods folder is the game's own `recompdata/mods`.
+
 ## FEW Recomp v0.6.0 (2026-12-06)
 
 - **Experimental 40 fps mode.** *Battle frame rate* in the F1 menu (Display tab, and on the startup screen) now

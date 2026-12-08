@@ -1,5 +1,20 @@
 # Handover — estado e próximos passos
 
+## Sessão de 2026-12-08: 40 fps aprovado no Deck, PRs #9 e #10 do RecompLauncher
+
+O dono jogou no Deck a 40 fps e aprovou (ver a sessão de 06/12 abaixo). A pedido dele, as PRs **#9** (`prod.keys`
+escolhido por jogo, `check.ids` com os title IDs da base e do update US/JP) e **#10** (sob o RecompLauncher nada
+fora de `{install}`/`{data}`: toolchain do Windows em `{data}\cache\t` ou `{data}\t` com o caminho mais longo
+conferido antes de instalar, trava do build em `{data}/cache/build.lock`, mods do Linux em `../recompdata/mods`),
+do Xarishark, foram revisadas e juntadas sobre a `main` (sem conflito), com duas linhas em Unreleased no
+`CHANGELOG.md`, e copiadas para esta pasta. Conferido: os testes do CI e o `test_build_lock` passam no Python do
+toolchain (rodar com `unittest discover -s tools/tests -p <arquivo>`: o Python embutível não põe a pasta atual no
+`sys.path`), o `manifest.py --write-root` reproduz o `recomplauncher.json`, e o `prepare.ps1`/`gerar-few.ps1` não
+têm erro de sintaxe. Fora do launcher nada muda (o FEW Recomp Setup não define `RECOMPLAUNCHER`). Não testado aqui:
+o launcher em si e uma instalação completa do toolchain em `{data}`. A **#11** (`title.keys`, mexe no runtime) ficou
+para depois. Issue **#12** (fecha ao fim do capítulo 5 com a memória de 4/6 GB; no padrão de 3,2 GB passa) sem
+resposta nem investigação.
+
 ## Sessão de 2026-12-06: logs do Deck, menu limpo, 40 fps experimental, menos calor (v0.6.0)
 
 **Logs do Deck puxados** (SSH com a chave do Deck em `~/.ssh`; não há `tools/deck/deck.local` nesta cópia, então os
@@ -101,8 +116,8 @@ abria `Games/FireEmblemWarriors/few-steam.sh` (o binário novo); a **opção de 
 `few-record.sh` no arquivo). **O Deck parou de gravar:** para voltar, pôr de novo
 `"<pasta>/few-record.sh" %command%` nas opções de inicialização.
 
-**Falta:** o dono jogar no Deck com "Battle frame rate: 40" e a tela em 40 Hz (menu de desempenho da Steam) e dizer
-se a batalha parece normal (golpes, esquivas, timers do jogo); o relógio mede o passo da lógica, não cada sistema.
+**Aprovado no Deck (08/12):** o dono jogou com "Battle frame rate: 40" (binário de 06/12, igual à v0.6.0) e achou
+a batalha boa, na velocidade normal. A câmera lenta da primeira versão não voltou.
 Gravações novas do Deck (`deck-20261205-113753.bin`, `deck-20261206-120643.bin`): `from-amd` e `merge` quando o
 dono pedir.
 
