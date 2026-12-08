@@ -228,31 +228,34 @@ void opt_save_folder(bool in_game, bool& changed) {
         std::lock_guard<std::mutex> l(g_m);
         picking = g_picking;
     }
-    ImGui::BeginDisabled(picking);
-    if (ImGui::Button("Choose save file...")) {
-        std::lock_guard<std::mutex> l(g_m);
-        g_picking = true;
-        std::thread(pick_thread, chosen).detach();
+    // The picker and the import know only Hyrule Warriors' save files (game_profile.h HW_GAME_SAVE_MAIN/SIDE, zmha.bin
+    // and zmhasd.bin): Fire Emblem Warriors keeps system, scenario0 and suspend files, so every pick was refused. Off
+    // until they learn this game's layout; the folder and its default still work.
+    constexpr bool kSaveFilePicker = false;
+    if (kSaveFilePicker) {
+        ImGui::BeginDisabled(picking);
+        if (ImGui::Button("Choose save file...")) {
+            std::lock_guard<std::mutex> l(g_m);
+            g_picking = true;
+            std::thread(pick_thread, chosen).detach();
+        }
+        ImGui::EndDisabled();
+        ImGui::SameLine();
     }
-    ImGui::EndDisabled();
 #ifdef _WIN32
-    help("Where your saves are kept. The default is the save folder next to hwder.exe.\n"
-#else
-    help("Where your saves are kept. The default is ~/.local/share/HWDER/save.\n"
-#endif
-         "Choose your save file, " HW_GAME_SAVE_MAIN " (" HW_GAME_SAVE_SIDE " must be next to it). A save kept by HWDER, or copied from a\n"
-         "console in the same layout, is used where it is; any other (an emulator export, a backup) is imported\n"
-         "into the current save folder. Nothing is moved or deleted, and a save an import replaces is backed up first.");
-    ImGui::SameLine();
+    // Not on Linux: there the default is HWDER's ~/.local/share/HWDER/save, while every build of this game sets
+    // save_dir=save (the game folder's save), so the button would move the player to an empty folder.
     ImGui::BeginDisabled(ls.save_dir.empty());
     if (ImGui::Button("Use default")) switch_to(hwfs::default_save_dir(), in_game, changed);
     ImGui::EndDisabled();
     ImGui::SameLine();
+#endif
     if (ImGui::Button("Open save folder")) {
         std::error_code ec;
         std::filesystem::create_directories(std::filesystem::u8path(chosen), ec);
         display::open_path(chosen);
     }
+    help("Where your saves are kept: the save folder in the game's folder. Back it up before trying a new version.");
     if (!g_status.empty()) ImGui::TextColored(g_status_color, "%s", g_status.c_str());
 
     if (!g_ask.empty() && !ImGui::IsPopupOpen(kPopup)) ImGui::OpenPopup(kPopup);

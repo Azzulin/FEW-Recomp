@@ -4,9 +4,10 @@ RecompLauncher's setup step on Windows (started by few-prepare.bat, see tools/re
     few-prepare.bat --game=<base.nsp> --update=<update.nsp> --keys=<prod.keys> [--title-keys=<title.keys>]
 
 Runs gerar-few.ps1 with the player's files and turns its output into the launcher's "progress <0-1> <text>" lines.
-The private toolchain (and the pinned Python that installs it, so the PC needs no Python) goes to
-%LOCALAPPDATA%\HWDER, as with gerar-few.ps1 by hand: a short path (see below). When the game in "Jogar no PC" was built by this release from
-the same update, it says "Already built" and stops. On a failure the reason is printed last, in English (gerar-few's
+The private toolchain (and the pinned Python that installs it, so the PC needs no Python) goes to a short folder in
+the game's {data} (RECOMPLAUNCHER_DATA), so nothing is written outside the game's folders and uninstalling the game
+removes it too (see below). When the game in "Jogar no PC" was built by this release from the same update, it says
+"Already built" and stops. On a failure the reason is printed last, in English (gerar-few's
 own messages are in Portuguese), because the launcher shows the last 10 lines.
 #>
 $ErrorActionPreference = 'Stop'
@@ -54,11 +55,31 @@ if ((Test-Path -LiteralPath $exe) -and (Test-Path -LiteralPath $stampFile) -and
 }
 if (Test-Path -LiteralPath $stampFile) { Remove-Item -LiteralPath $stampFile -Force }  # a cut-short build never looks finished
 
-# The private toolchain lives in %LOCALAPPDATA%\HWDER, where gerar-few.ps1 keeps it by default (shared with builds
-# by hand), not in {data}\cache: it puts files up to ~190 characters below its folder, and a DLL or a header past
-# Windows' 260-character limit fails to load (measured: _cffi_backend under a long game folder). FEW_TOOLS_DATA
-# moves it (tests).
+# The private toolchain goes in the game's {data}: {data}\cache\t when it fits (it is a cache: backups leave it out),
+# else {data}\t. It puts files up to $toolPathBudget characters below its folder (measured for the toolchain of
+# tools\managed_toolchain.json, the one in $toolPathFor, while it installs: managed-tools\<id>.partial-<x>\output\...,
+# and clang's own <llvm>\bin\..\ paths), and a DLL or a header past Windows' 260-character limit fails to load
+# (measured: _cffi_backend). Compilers and linkers do not reliably support long paths, so the folder must be short
+# enough without them: when the game's folder is too deep, the step stops and says so before installing anything.
+# Outside the launcher it stays in %LOCALAPPDATA%\HWDER, gerar-few.ps1's default. FEW_TOOLS_DATA moves it (tests).
+$toolPathBudget = 192
+$toolPathFor = 'f2347b4ad99b25f4c26a319f'  # managed_tools.identity(): tools\tests\test_recomplauncher.py checks it
+$maxPath = 259  # MAX_PATH (260) less the terminating null
 $tools = $env:FEW_TOOLS_DATA
+if (-not $tools -and $env:RECOMPLAUNCHER) {
+    $data = $env:RECOMPLAUNCHER_DATA
+    if (-not $data) { $data = Join-Path $root 'recompdata' }
+    $data = [IO.Path]::GetFullPath($data).TrimEnd('\')
+    foreach ($c in @((Join-Path $data 'cache\t'), (Join-Path $data 't'))) {
+        if ($c.Length + 1 + $toolPathBudget -le $maxPath) { $tools = $c; break }
+    }
+    if (-not $tools) {
+        Write-Line "The game's folder is too deep for the build tools: $data is $($data.Length) characters, the tools need up to $(2 + 1 + $toolPathBudget) more, and Windows stops at $($maxPath + 1)."
+        Write-Line 'Move the game to a shorter folder, like D:\Games, and run setup again.'
+        exit 1
+    }
+    Write-Line "Build tools folder: $tools"
+}
 if (-not $tools) { $tools = Join-Path $env:LOCALAPPDATA 'HWDER' }
 $m = Get-Content -Raw -LiteralPath (Join-Path $root 'tools\managed_toolchain.json') | ConvertFrom-Json
 $toolIds = @($m.artifacts | ForEach-Object { $_.id })

@@ -7,6 +7,11 @@ import time
 
 
 def lock_path():
+    data = os.environ.get("RECOMPLAUNCHER_DATA") if os.environ.get("RECOMPLAUNCHER") else ""
+    if data:
+        # RecompLauncher's setup step writes nothing outside the game's folders: one lock per game, in its
+        # {data}/cache (RECOMPLAUNCHER_DATA). Outside the launcher, one lock per user, as below.
+        return Path(data) / "cache" / "build.lock"
     if os.name == "nt":
         # Both LOCALAPPDATA and legacy SHGetFolderPathW redirect inside AppContainers.
         # Explicitly disable package redirection to share ordinary host builds' lock.

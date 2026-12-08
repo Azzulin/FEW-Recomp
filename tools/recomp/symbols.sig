@@ -12,3 +12,5 @@ GfxDevice_SetPresentInterval module=main kind=func at=0x1000b04294 size=0x24 off
 GfxWindow_Present            module=main kind=func at=0x1000bfd870 size=0xfc off=0x0 head=3e66a066 body=bd24adebf41478a457163abca5d17e32 count=1 rank=0
 g_PresentInterval            module=main kind=data at=0x1000a53bd0 size=0x144 off=-0x4 head=47027c02 body=cf9b463ae85807f88e4a74c660f20c55 count=1 rank=0 ref=1
 g_FrameRate                  module=main kind=data at=0x1000a53bd0 size=0x144 off=-0xc head=47027c02 body=cf9b463ae85807f88e4a74c660f20c55 count=1 rank=0 ref=1
+g_TargetFps                  module=main kind=data at=0x1000a53bd0 size=0x144 off=-0x10 head=47027c02 body=cf9b463ae85807f88e4a74c660f20c55 count=1 rank=0 ref=1
+Game_FrameLimiter            module=main kind=func at=0x1000a5755c size=0xe0 off=0x0 head=c66997bd body=208f1337923a73f3a9452122a2ffbafc count=1 rank=0

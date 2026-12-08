@@ -70,6 +70,7 @@ current values. Kinds:
 | `HWDER_IPC_DUMP` | string | unset | Dump the raw request/response bytes of IPC calls whose target service name contains the value (empty: all). |
 | `HWDER_IPC_TRACE` | presence | off | Service call (IPC) trace, including Control requests. |
 | `HWDER_KEYS` | presence | off | prod.keys path (the loader reads it as a wide string; the startup screen only notes that it is set). |
+| `HWDER_LIMITER_SPIN` | presence | off | Keep the game's own frame limiter spinning on thread yields until each logic tick is due, instead of sleeping until just before it (comparison; game/few_frame_clock.cpp). |
 | `HWDER_LOG` | presence | off | Log file path (set by test launchers); when set the window opens minimized unless HWDER_SHOW is set. |
 | `HWDER_MASK_FEATURES` | string | unset | Test: comma-separated Vulkan 1.1-1.3 feature names (e.g. shaderFloat16) the GPU is treated as not offering, to exercise the device feature checks. |
 | `HWDER_MIN_TIMED_WAIT_US` | integer | unset | Kernel: shortest real wait, in microseconds, for a guest condition-variable wait with a shorter positive timeout (a signal still wakes it at once). A job worker polls with sub-10 us timeouts ~6600 times a frame, a busy loop on the host. |

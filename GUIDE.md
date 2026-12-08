@@ -179,7 +179,7 @@ Bluetooth keyboard helps, or press **Steam + X** for the on-screen keyboard.
 7. **Play:** double-click *Return to Gaming Mode* on the desktop. The game is in your library under **Non-Steam**.
 
 On the Deck the game uses its own Steam Deck settings: battles at 30 fps (the game's native pace) at 1280×720, with
-an option for 60 fps. See [section 6](#6-settings-saves-and-logs) for the menu and buttons. The game, its saves and
+options for 60 fps and an experimental 40 fps. See [section 6](#6-settings-saves-and-logs) for the menu and buttons. The game, its saves and
 its log are in `FEW-Recomp/FireEmblemWarriors/`.
 
 ## 5B. Linux PC
@@ -278,9 +278,16 @@ The game keeps everything in its own folder — `Jogar no PC\` on Windows, `Fire
 
 In game:
 
-- **F1** — or holding **View** (Select) on a controller — opens the runtime menu (graphics options, fps counter).
-- **F2** turns 60 fps battles on and off. On the Deck, map a back button to F2 in Steam's controller settings if you
-  want it.
+- **F1** — or holding **View** (Select) on a controller — opens the runtime menu (frame rate, 3D resolution, fps
+  counter, controls).
+- **F2** turns 60 fps battles on and off; off goes back to 30 or 40 fps, whichever is chosen in the menu. On the Deck,
+  map a back button to F2 in Steam's controller settings if you want it.
+- **Battle frame rate** (menu, *Display* tab): 30 (the game's Quality mode), **40 (experimental)** or 60 (the game's
+  Performance mode). At 40 the whole game, menus and cutscenes included, is drawn at 40 fps at 1280×720 while its
+  logic keeps its usual 60 steps a second (as in the 30 fps mode), so it runs at its normal speed; motion is a little
+  less even than at 30 or 60. On the Steam Deck set the screen to 40 Hz (*Quick Access → Performance → Refresh
+  rate: 40*) and leave the frame limit off. If anything looks too fast or too slow at 40, say so in an issue with
+  your `hwder.log`.
 
 Main `hwder_settings.ini` keys (they apply on the next start):
 
@@ -290,6 +297,7 @@ Main `hwder_settings.ini` keys (they apply on the next start):
 | `fps60_1080p` | `0` | `0` | 60 fps battles at 1920×1080 instead of 1280×720 |
 | `fps30_720p` | `0` | `1` | 30 fps battles at 1280×720 instead of 1920×1080 |
 | `res_630p` | `0` | `1` | at 1280×720, use the game's lower 1120×630 step in heavy scenes |
+| `fps40` | `0` | `0` | experimental 40 fps mode (used when `fps60` is `0`) |
 | `show_fps` | `0` | `1` | fps counter |
 
 Debug switches for advanced users: [docs/environment-variables.md](docs/environment-variables.md). They can go in a

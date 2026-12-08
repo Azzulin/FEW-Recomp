@@ -1,5 +1,6 @@
 #include "host/timing.h"
 #include "host/platform.h"
+#include <atomic>
 #ifdef _WIN32
 #include <windows.h>
 #else
@@ -82,6 +83,34 @@ void sleep_ns(std::int64_t ns) {
 #endif
 }
 void sleep_ms(std::uint32_t ms) { sleep_ns(static_cast<std::int64_t>(ms) * 1000000); }
+namespace {
+// How late the timer woke, averaged (1/16 per sample) over the recent sleep_most_of calls. Every spin-to-deadline
+// caller used a fixed 1 ms margin, tuned on Windows; on Linux nanosleep wakes 50-100 us late, so most of that
+// millisecond was a busy CPU core (a handheld pays it in heat and in GPU clock, from the shared power budget).
+#ifdef _WIN32
+constexpr std::int64_t kMinMarginNs = 1000000;  // Windows keeps its old 1 ms
+#else
+constexpr std::int64_t kMinMarginNs = 100000;
+#endif
+constexpr std::int64_t kMaxMarginNs = 2000000;
+std::atomic<std::int64_t> g_timer_late_ns{kMinMarginNs > 300000 ? kMinMarginNs / 2 : 150000};
+std::int64_t timer_margin_ns() {
+    const std::int64_t m = 2 * g_timer_late_ns.load(std::memory_order_relaxed) + 50000;
+    return m < kMinMarginNs ? kMinMarginNs : m > kMaxMarginNs ? kMaxMarginNs : m;
+}
+}  // namespace
+void sleep_most_of(std::int64_t ns) {
+    const std::int64_t margin = timer_margin_ns();
+    if (ns <= margin) return;
+    const std::int64_t want = ns - margin;
+    const std::uint64_t t0 = monotonic_ns();
+    sleep_ns(want);
+    std::int64_t late = static_cast<std::int64_t>(monotonic_ns() - t0) - want;
+    // A long preemption says nothing about the timer: clamp it so one sample cannot widen every later margin.
+    late = late < 0 ? 0 : late > kMaxMarginNs ? kMaxMarginNs : late;
+    const std::int64_t avg = g_timer_late_ns.load(std::memory_order_relaxed);
+    g_timer_late_ns.store(avg + (late - avg) / 16, std::memory_order_relaxed);
+}
 void sleep_counter_ticks(std::int64_t ticks, std::int64_t frequency) {
     if (ticks > 0 && frequency > 0)
         sleep_ns(static_cast<std::int64_t>(static_cast<long double>(ticks) * 1000000000.0L / frequency));

@@ -103,8 +103,11 @@ na própria opção do jogo os modos **Qualidade** (1080p, 30 fps na batalha) e 
   jogo volta o modo 1 para 0 (30 Hz) no meio do quadro.
 - `Display_GetSize`: saída 1920×1080 nos modos 0, 1, 3, 4; 1280×720 nos modos 2 e 5.
 - `Display_GetPresentInterval`: modos 1 e 4 → intervalo 1 (60 Hz) sempre; os outros → 2 (30 Hz) quando a cena tem
-  conteúdo (batalha), 1 nos menus. Duas flags globais forçam 2. Todo quadro o jogo grava o intervalo
-  (`g_PresentInterval`) e `60/intervalo` (`g_FrameRate`), que a lógica usa: **60 Hz no modo 1 não acelera o jogo.**
+  conteúdo (batalha), 1 nos menus. Duas flags globais forçam 2 na função por quadro (`0x10009e45b4`): uma é cópia do
+  byte `sys+0xa6b2` (cutscene em tempo real), a outra fica em `0x100137f9d3`. Todo quadro o jogo grava o intervalo
+  (`g_PresentInterval`) e `60/intervalo` (`g_FrameRate`). **Correção de 06/12:** nada no `main` lê o `g_FrameRate` de
+  volta (único acesso ao slot da GOT `0x10013074a8` é a própria escrita); o passo da lógica vem de `g_TargetFps`
+  (seção abaixo).
 - O intervalo chega ao NVN por `Display_Apply` → `GfxDevice_SetPresentInterval` (`dev+0x2adc`) →
   `GfxWindow_Present` → `nvnWindowSetPresentInterval` (ponteiro no GOT `0x1001309980`).
 - Resolução dinâmica (`DynRes_Update`): passeia o id de configuração dentro do grupo do modo (ids 0–2: 1080p e
@@ -115,6 +118,33 @@ na própria opção do jogo os modos **Qualidade** (1080p, 30 fps na batalha) e 
 - `Display_ModelDrawDistance`: 1500 unidades no modo 1, 2000 nos outros (distância de desenho de personagens).
 - `Display_IsQualityMode` (modos 0, 2, 3, 5): só muda limiares da resolução dinâmica (média de 30 ou 60 quadros).
 - O runtime se apresenta como console na TV (`service/applet.cpp`), então um save novo roda no modo 0.
+
+## Relógio da lógica (lido em 06/12)
+
+Lido no `main` 1.5.0 com `tools/gxref.py` e uma busca de cargas pela GOT que tolera instruções intercaladas (o
+`gxref addr` não acha nem a escrita do `g_FrameRate`). Nomes em `tools/recomp/symbols.txt`.
+
+- **Passo da lógica.** No laço principal (`0x10009e4f38`), a cada volta: `passo = (1 / g_TargetFps) × escala`,
+  gravado em `sys+0x9cb0`, e logo depois `0x10009e42d0` → `Display_SetMode` (chamada **uma vez por passo**, só desse
+  lugar). `g_TargetFps` (`0x10012bbcc0`) é f32 60,0, gravado uma vez no boot (`0x10009e3540`); a escala
+  (`0x10012bbcc8`) é 1,0 e nada a escreve. A função por quadro soma o passo do lado da lógica no do desenho
+  (`0x10009e453c`), e zera depois de desenhar (`0x10008ba334`).
+- **Quem mais usa `g_TargetFps`:** a espera por quadro (`1000/g_TargetFps` ms, `0x10009e45d4`), uma conversão de taxa
+  por segundo para por quadro (`0x10008c12fc`) e o limitador do próprio jogo. **Não serve para mudar a taxa:** com
+  `g_TargetFps = 40` (primeira versão do modo 40, 06/12) o passo seguiu, mas no Deck o dono viu o jogo inteiro em
+  câmera lenta: boa parte da lógica anda por passo, não pelo tempo do passo.
+- **A lógica roda sempre 60 passos por segundo; o desenho pula passos no intervalo 2.** Medido no PC (06/12): no modo
+  Qualidade, batalha a 30 fps (33,3 ms) com 59,9 passos/s; e com o apresentador liberando os quadros de intervalo 2 a
+  cada 25 ms (`HWDER_FPS=80`), 25,0 ms por quadro com os mesmos 59,9 passos/s. No intervalo 1 o jogo desenha todo
+  passo e espera a tela (limitador da Steam a 30 → metade da velocidade, 18/11). O modo 40 usa isso: intervalo 2 em
+  tudo (gancho em `Display_GetPresentInterval`) e quadros a cada 25 ms.
+- **`Game_FrameLimiter` (`0x1000a5755c`)**, no fim de cada passo (`0x10009e4580`): `GetSystemTick` e
+  `nn::os::YieldThread` em laço até passar `60/(int)g_TargetFps` períodos de 1/59,94 s (constante f64 em
+  `0x1000d16d10`) desde a última volta (16,68 ms a 60; com 40, a divisão inteira dá 1 e continua 16,68 ms). Globais:
+  último tick `0x100137f9c8`, frequência `0x100137f9b8`. No runtime o `YieldThread` volta na hora: o laço ocupava um
+  núcleo pelo resto de cada passo. O gancho (`few_frame_clock.cpp`) dorme até perto do prazo.
+- **Cutscene em tempo real:** o byte `sys+0xa6b2` liga e desliga a cada passo, e a contagem de passos lê ~120 por
+  segundo (2x), também com as configurações do próprio jogo: o laço roda dois passos por quadro ali.
 
 ## Comparação com a versão japonesa v0 (dump descartado)
 

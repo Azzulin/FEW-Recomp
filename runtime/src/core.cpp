@@ -227,16 +227,16 @@ extern "C" void hw_sleep_ns(s64 ns) {
     }
     // Sleeps of a millisecond or more end on time: the game's frame limiter sleeps ~15 ms on a job worker every
     // frame, and the high-resolution timer woke it ~0.3 ms late, so a busy battle ran at 17.0 ms instead of 16.7.
-    // The timer covers all but the last millisecond, the rest is a yielding spin to the deadline.
-    constexpr s64 kSpinNs = 1000000;
-    const u64 start = host::monotonic_ns();
-    const bool precise = ns >= kSpinNs;
-    const s64 timer_ns = precise ? ns - kSpinNs : ns;
-    if (timer_ns > 0) host::sleep_ns(timer_ns);
-    if (precise) {
-        const u64 end = start + (u64)ns;
-        while (host::monotonic_ns() < end) host::thread_yield();
+    // The timer covers all but a margin (1 ms on Windows, a few tenths on Linux, host::sleep_most_of), the rest is a
+    // yielding spin to the deadline.
+    constexpr s64 kPreciseNs = 1000000;
+    if (ns < kPreciseNs) {
+        host::sleep_ns(ns);
+        return;
     }
+    const u64 end = host::monotonic_ns() + (u64)ns;
+    host::sleep_most_of(ns);
+    while (host::monotonic_ns() < end) host::thread_yield();
 }
 
 extern "C" void hw_exit_process(int code) {

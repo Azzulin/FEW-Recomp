@@ -60,6 +60,7 @@ enum Id {
     IpcDump,  // HWDER_IPC_DUMP
     IpcTrace,  // HWDER_IPC_TRACE
     Keys,  // HWDER_KEYS
+    LimiterSpin,  // HWDER_LIMITER_SPIN
     Log,  // HWDER_LOG
     MaskFeatures,  // HWDER_MASK_FEATURES
     MinTimedWaitUs,  // HWDER_MIN_TIMED_WAIT_US

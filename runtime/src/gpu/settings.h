@@ -37,6 +37,8 @@ struct Video {
     bool low_res_30 = false;    // FEW: without battle_60fps, render at the Performance mode's 1280x720 (the Deck's screen)
     bool res_630p = false;      // FEW: at 1280x720 (Performance group), take its lower dynamic resolution step, 1120x630
                                 // (off by default: dense battles at 1080p are GPU bound, 41-48 fps on an RTX 3050 Laptop)
+    bool fps40 = false;         // FEW, experimental: Quality mode at 1280x720 with swap interval 2 everywhere, frames released
+                                // every 25 ms (game/few_display_mode.cpp); battle_60fps wins over it
 };
 
 struct Audio {

@@ -56,6 +56,7 @@ static const Flag kTable[] = {
     {IpcDump, "HWDER_IPC_DUMP", "Dump the raw request/response bytes of IPC calls whose target service name contains the value (empty: all).", kString},
     {IpcTrace, "HWDER_IPC_TRACE", "Service call (IPC) trace, including Control requests.", kPresence},
     {Keys, "HWDER_KEYS", "prod.keys path (the loader reads it as a wide string; the startup screen only notes that it is set).", kPresence},
+    {LimiterSpin, "HWDER_LIMITER_SPIN", "Keep the game's own frame limiter spinning on thread yields until each logic tick is due, instead of sleeping until just before it (comparison; game/few_frame_clock.cpp).", kPresence},
     {Log, "HWDER_LOG", "Log file path (set by test launchers); when set the window opens minimized unless HWDER_SHOW is set.", kPresence},
     {MaskFeatures, "HWDER_MASK_FEATURES", "Test: comma-separated Vulkan 1.1-1.3 feature names (e.g. shaderFloat16) the GPU is treated as not offering, to exercise the device feature checks.", kString},
     {MinTimedWaitUs, "HWDER_MIN_TIMED_WAIT_US", "Kernel: shortest real wait, in microseconds, for a guest condition-variable wait with a shorter positive timeout (a signal still wakes it at once). A job worker polls with sub-10 us timeouts ~6600 times a frame, a busy loop on the host.", kInt},

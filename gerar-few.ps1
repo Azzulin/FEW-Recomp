@@ -28,7 +28,7 @@ param(
     [string]$TitleKeys,                                              # title.keys para NSPs sem ticket (vazio = nenhum)
     [string]$BaseNsp,                                                # com -UpdateNsp: dispensa -Jogo e os nomes
     [string]$UpdateNsp,
-    [string]$ToolsData,                                              # pasta do toolchain privado (padrao: %LOCALAPPDATA%\HWDER)
+    [string]$ToolsData,                                              # pasta do toolchain privado (padrao: %LOCALAPPDATA%\HWDER; obrigatoria sob o RecompLauncher)
     [int]$Jobs = [Math]::Min(8, [Environment]::ProcessorCount),
     [switch]$SoBuild,
     [switch]$Launch,
@@ -136,6 +136,11 @@ foreach ($d in $deps) {
 Step 'Toolchain privado'
 if ($ToolsData) {
     $roots = @($ToolsData)
+} elseif ($env:RECOMPLAUNCHER) {
+    # Sob o RecompLauncher nada e gravado fora das pastas do jogo: o setup dele (tools\recomplauncher\prepare.ps1)
+    # sempre passa -ToolsData, uma pasta dentro de {data}. Sem ela, para em vez de procurar ou instalar em
+    # %LOCALAPPDATA%.
+    Fail 'Sob o RecompLauncher passe -ToolsData (o tools\recomplauncher\prepare.ps1 passa uma pasta dentro de {data}).'
 } else {
     $roots = @((Join-Path $env:LOCALAPPDATA 'HWDER'))
     $roots += @(Get-ChildItem (Join-Path $env:LOCALAPPDATA 'Packages') -Directory -Filter 'Claude_*' -ErrorAction SilentlyContinue |

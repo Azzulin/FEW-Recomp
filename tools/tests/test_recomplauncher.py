@@ -5,6 +5,7 @@
 import io
 import json
 from pathlib import Path
+import re
 import sys
 import tempfile
 import unittest
@@ -36,10 +37,13 @@ class ManifestTest(unittest.TestCase):
         m = manifest.manifest("linux")
         ids = [i["id"] for i in m["inputs"]]
         self.assertEqual(ids[:2], ["game", "update"])
+        self.assertEqual(m["inputs"][0]["check"], {"ids": manifest.TITLE_IDS})
         self.assertIn("keys", ids)
         self.assertEqual(sum(i.startswith("dlc") for i in ids), manifest.DLC_COUNT)
         keys = next(i for i in m["inputs"] if i["id"] == "keys")
-        self.assertEqual((keys["role"], keys["shared"]), ("key", "switch.prod-keys"))
+        self.assertEqual(keys["role"], "key")
+        self.assertNotIn("shared", keys)  # picked for this game, not the old shared form
+        self.assertEqual(keys["formats"], [{"type": "file", "extensions": ["keys"]}])
         # One argument per file, flag and path together.
         self.assertEqual(m["prepare"]["args"], ["--game={input:game}", "--update={input:update}",
                                                 "--keys={input:keys}", "--title-keys={input:title-keys}"])
@@ -96,6 +100,45 @@ class ProgressTest(unittest.TestCase):
                                b"ERROR: Could not unpack the update.\n"])
         self.assertEqual(p.update_line, "update: prod.keys has no 'titlekek_04'.")
         self.assertTrue(p.error.startswith("ERROR: Could not unpack"))
+
+
+class ToolsFolderTest(unittest.TestCase):
+    """prepare.ps1 puts the Windows toolchain in {data} only when its longest path fits under Windows' limit."""
+
+    def setUp(self):
+        self.text = (manifest.ROOT / "tools" / "recomplauncher" / "prepare.ps1").read_text(encoding="utf-8")
+
+    def value(self, name):
+        m = re.search(r"^\$" + name + r" = '?(\w+)'?", self.text, re.M)
+        self.assertIsNotNone(m, name)
+        return m.group(1)
+
+    def test_budget_was_measured_for_this_toolchain(self):
+        sys.path.insert(0, str(manifest.ROOT / "tools"))
+        import managed_tools
+        key = managed_tools.identity(managed_tools.manifest())[:24]
+        self.assertEqual(self.value("toolPathFor"), key,
+                         "tools/managed_toolchain.json changed: measure the longest path below the tools folder "
+                         "again (docs/recomplauncher.md) and update $toolPathBudget and $toolPathFor in prepare.ps1")
+
+    def test_fits_the_launchers_default_library(self):
+        # The launcher installs into %SystemDrive%\Recomp Library\<game id> by default (no user name in it), and
+        # {data} is <that>\recompdata: a game id of up to 29 characters fits with {data}\cache\t (35 with {data}\t).
+        budget, limit = int(self.value("toolPathBudget")), int(self.value("maxPath"))
+        tools = "C:\\Recomp Library\\" + "x" * 29 + "\\recompdata\\cache\\t"
+        self.assertLessEqual(len(tools) + 1 + budget, limit)
+
+
+class LinuxModsTest(unittest.TestCase):
+    def test_mods_folder_follows_data_under_the_launcher(self):
+        sys.path.insert(0, str(manifest.ROOT / "tools" / "linux"))
+        import few_build
+        with tempfile.TemporaryDirectory() as tmp:
+            game, data = Path(tmp) / "FireEmblemWarriors", Path(tmp) / "recompdata"
+            env = {"RECOMPLAUNCHER": "1", "RECOMPLAUNCHER_DATA": str(data)}
+            self.assertEqual(Path(few_build.launcher_settings(game, env)["mods_dir"]), Path("..", "recompdata", "mods"))
+            self.assertEqual(few_build.launcher_settings(game, {"RECOMPLAUNCHER_DATA": str(data)}), {})
+            self.assertEqual(few_build.launcher_settings(game, {}), {})
 
 
 class SkipTest(unittest.TestCase):
