@@ -69,7 +69,7 @@ U/O = ZL/ZR, Space = +, Tab = -, 1-4 = D-pad, Z/C = stick clicks.
 The wizard keeps its playable result in the selected Data folder, initially
 `%LOCALAPPDATA%\HWDER\play\hwder.exe`. The legacy CLI defaults to
 `%LOCALAPPDATA%\hwder\local-build-v1`; select that existing folder in the wizard to reuse it.
-There is no automatic data migration. Files created beside the exe: `hwder_settings.ini`, `hwder.log` (attach to bug reports),
+There is no automatic data migration. Files created beside the exe: `hwder_settings.ini`, `few.log` (attach to bug reports),
 `save\` (console save layout), `cache\` and `pipeline_cache.bin` (safe to delete). To use another save, choose
 its `zmha.bin` on the startup screen or in the menu's Gameplay tab (Choose save file). A save in the console
 layout is used where it is; any other (an emulator export, a backup) is imported into the current save folder
@@ -88,7 +88,7 @@ Custom field-of-view adjustment is temporarily hidden because wider FOV can misp
 
 ## Reporting a bug
 
-`hwder.log` is written beside `hwder.exe` (or wherever `HWDER_LOG` points) and is rewritten on
+`few.log` (`hwder.log` up to v0.6.0) is written beside the executable (or wherever `HWDER_LOG` points) and is rewritten on
 every launch. After a crash, a minidump `hwder-crash-YYYYMMDD-HHMMSS.dmp` is written next to it
 (the newest 5 are kept; `HWDER_NO_DUMP=1` turns them off; they never leave your machine). Open an
 issue with the [bug report form](https://github.com/blocker-3/HWDER/issues/new?template=bug_report.yml),

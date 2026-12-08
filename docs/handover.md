@@ -12,8 +12,68 @@ toolchain (rodar com `unittest discover -s tools/tests -p <arquivo>`: o Python e
 `sys.path`), o `manifest.py --write-root` reproduz o `recomplauncher.json`, e o `prepare.ps1`/`gerar-few.ps1` não
 têm erro de sintaxe. Fora do launcher nada muda (o FEW Recomp Setup não define `RECOMPLAUNCHER`). Não testado aqui:
 o launcher em si e uma instalação completa do toolchain em `{data}`. A **#11** (`title.keys`, mexe no runtime) ficou
-para depois. Issue **#12** (fecha ao fim do capítulo 5 com a memória de 4/6 GB; no padrão de 3,2 GB passa) sem
-resposta nem investigação.
+para depois. Issue **#12** (fecha ao fim do capítulo 5 com a memória de 4/6 GB; no padrão de 3,2 GB passa), sem
+resposta: a opção "Game memory" (aba Gameplay, `game_memory_mb`, `opt_game_memory` em `overlay.cpp`,
+`total_memory()` em `kernel/svc.cpp`) **não** saiu na limpeza da v0.6.0. Veio do HWDER (feita e medida para o
+HWDE: "acima de 4 GB o layout de dev-kit") e nunca foi conferida no FEW; não há nada no FEW que mostre ganho com
+ela. O Deck do dono usa `game_memory_mb=4096` desde 24/11 (todos os logs: `TotalMemorySize set to 4096`,
+`SetHeapSize 4048 MiB`; no padrão, 3236). Causa da queda não reproduzida (precisa chegar ao fim do capítulo 5). O dono jogou além do capítulo 5 sem
+queda (08/12) e não lembra de ter mexido na opção; se foi no Deck, foi com 4 GB. A issue não tem log, link nem
+comentário (conferido em 08/12). Pedidos na issue em 08/12 (a pedido do dono): `hwder.log` da sessão que caiu
+(é sobrescrito a cada abertura), dump do launcher, sistema, GPU, RAM, versão, launcher ou Setup, e se cai sempre.
+
+**Logs do RecompHub (08/12)**, três `hwder.log` de jogadores, guardados em `build/relatos-recomphub/` (têm caminhos
+pessoais: nunca no repositório). Nenhum é da #12 (todos com `SetHeapSize 3236 MiB`, a memória padrão) e nenhum
+termina em queda (`window closed - exiting`). Os três jogavam a "60 fps battles".
+- `180904` (RTX 3050 Laptop, build de 05/12, 22 min): leituras da RomFS de 64–256 KiB levando até 2,8 s (o NSP
+  base num disco `G:`), que batem com os congelamentos de 0,5–2,9 s (6 janelas). Problema do disco, não do jogo.
+  Draws pulados por pipeline ainda compilando: 615, quase todos de `f0e99719f2fed973` (540), perto dos 1000 s.
+- `181044` (RTX 4070, build de 05/12, 15 min): saudável; os dois picos são carregamento (51 s) e o fechamento.
+- `187732` (AMD Radeon integrada, Vulkan 1.3, build de 07/12 = v0.6.0, 4,5 min): a GPU não segura 60 nas
+  batalhas (janelas com média de 20–34 ms); velocidade do jogo normal (`game clock` 0,96–1,00x). O modo 30/40 serve.
+- Os logs não dizem a versão do FEW Recomp (`HWDER unknown (commit unknown, built …)`): só a data do build.
+
+**Decisão do dono (08/12): ponto de partida na v0.6.0.** Correções valem daqui em diante; relatos de versões
+anteriores pedem primeiro a atualização. E quem já tem o jogo gerado deve poder atualizar sem gerar tudo de novo.
+
+**Levantamento da atualização rápida (08/12):**
+- O código do jogo já é uma biblioteca separada (`hwder_game`, 413 objetos, a maior parte do build); o runtime são
+  77 objetos. O `gen_main.py` só reescreve os `.c` que mudaram (mantém a data), um gancho novo muda 1 arquivo de
+  64 KiB, e o ninja recompila só o que mudou. Entre v0.5.0 e v0.6.0 nada que entra na biblioteca mudou além de 2
+  ganchos no `symbols.txt`.
+- Medido: o último build desta pasta, no mesmo lugar, levou 2,4 min traduzindo e 12 s compilando (21 passos); no
+  Deck, 3–4 min contra 55 min do build completo.
+- **Por que hoje regenera tudo:** cada versão vem num zip novo, numa pasta nova, sem `generated/` nem `build/`. Copiar
+  o `build/` para outra pasta quebra o cache do CMake (caminhos absolutos); extrair o zip por cima da pasta velha dá
+  data nova a `cpu.h`/`dispatch.h`, e o ninja recompila os 413 arquivos do jogo.
+- **Plano:** modo "Update my game" no FEW Recomp Setup, `gerar-few.ps1 -Atualizar <pasta>` e `build-linux.sh
+  --update <pasta>`: comparar o conteúdo da versão nova com a pasta já gerada e copiar só o que mudou (os iguais
+  mantêm a data), apagar o que saiu da versão, pular a extração do update se igual, pular a tradução se o recompilador,
+  o `symbols.txt` e o ExeFS forem os mesmos (impressão digital gravada no build), compilar incremental. Saves, `.ini`
+  e caches em `Jogar no PC` ficam. Sem `build/` na pasta velha, ou com outro toolchain, cai no build completo sozinho.
+  Funciona a partir de instalações da v0.6.0 (não precisa de nada gravado por ela). Junto: a versão no topo do log
+  (`FEW Recomp v0.x.y`) e no modelo de issue.
+
+**Implementado (08/12, aprovado pelo dono; ainda não publicado):** detalhes em [updating.md](updating.md).
+`tools/update_install.py` (cópia por conteúdo), `gerar-few.ps1 -Upgrade`, `build-linux.sh --upgrade`, Setup com
+**Update an earlier version...** / **Update the game** (acha a versão anterior ao lado ou em `setup.ini`
+`game_folder`), `gen_main.py` pula a tradução quando nada que ela lê mudou (`generated/.gen-inputs`) e só regrava
+`functable.c`/`sources.cmake`/... se mudarem, `tools/source_state.py` (o zip grava tudo com 01/01/2026: extrair por
+cima deixava fonte nova sem recompilar; o GUIDE mandava fazer isso). Log `few.log` (`HW_LOG_NAME`), primeira linha
+`FEW Recomp <versão> (commit …, built …; runtime HWDER v0.3.5)` com `RELEASE` + `COMMIT` novo do `package.py`;
+`hwder.log` antigo apagado ao abrir. Modelo de issue `.github/ISSUE_TEMPLATE/bug_report.yml` (versão obrigatória).
+Testes novos no CI: `test_update_install.py`, `test_source_state.py`.
+**Teste de ponta a ponta no PC** (`build/up/`, ignorado): v0.6.0 publicada gerada do zero em 26 min (4 jobs); pacote
+v0.6.1 de teste (`package.py` do clone, commit local `33fce82`, não enviado) extraído ao lado; `gerar-few.ps1 -NoUi
+-Upgrade <v0.6.0>` sem arquivos: 44 mudados + 8 novos, update reaproveitado, 45 passos de build (só runtime),
+**3,4 min**; o jogo abriu escondido (`HWDER_OFFSCREEN`), primeiro quadro, catálogo importado, `few.log` com `FEW Recomp
+v0.6.1 (commit 33fce8206d, …)`, `hwder.log` antigo apagado, save intacto. Pelo Setup (`FEW_SETUP_UPGRADE` +
+`FEW_SETUP_AUTOBUILD`): 0 mudados, tradução pulada, 3 passos, 4 s; a tela final diz onde jogar. Sem indicar a pasta,
+o Setup achou a versão anterior ao lado e ofereceu **Update the game** (capturas `FEW_BUILD_UI_SCREENSHOT`). O
+`setup.ini` do dono foi copiado antes e restaurado. A pasta `build/up/old` (jogo gerado v0.6.1) fica para testar a
+próxima atualização. **Não testado:** `--upgrade` no Linux/Deck de verdade (só teste unitário com o comando montado) e
+extrair por cima de verdade (só teste unitário). O botão "Quit to desktop" (#8) segue fora do clone.
+Proposta: tirar a opção no FEW e ignorar o valor salvo (fica só `HWDER_TOTAL_MEM_MB` para experimentos).
 
 ## Sessão de 2026-12-06: logs do Deck, menu limpo, 40 fps experimental, menos calor (v0.6.0)
 

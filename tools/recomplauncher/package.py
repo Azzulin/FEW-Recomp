@@ -9,7 +9,8 @@ Each holds one folder, FEW-Recomp-<version>/, with:
 - the project's tracked files (git ls-files: code, scripts and docs only; the game is never in the repository);
 - the third-party sources the build needs, at the commits gerar-few.ps1 pins (SDL on Windows only: Linux takes it
   from HWDER's prebuilt linux-deps), so the player needs no git;
-- RELEASE (the version, which the setup step uses to tell an old build from a new one);
+- RELEASE (the version, which the setup step uses to tell an old build from a new one) and COMMIT (the commit it
+  was made from): the build stamps both into the game, which writes them on the first line of its log;
 - recomplauncher.json for that system (tools/recomplauncher/manifest.py) at the top, next to its setup step
   (few-prepare.bat / few-prepare.sh). Nothing in it is game code: the setup step builds the game on the player's
   machine from their own files.
@@ -125,6 +126,7 @@ def contents(system, version, cache, setup_exe=None):
         for rel, item in fetch_third_party(name, repo, commit, marker, cache).items():
             out[f"third_party/{name}/{rel}"] = item
     out["RELEASE"] = (version.encode() + b"\n", False)
+    out["COMMIT"] = (git("rev-parse", "--short=10", "HEAD").strip() + b"\n", False)
     if system == "windows" and setup_exe:
         out[SETUP_EXE] = (Path(setup_exe).read_bytes(), True)
     out["recomplauncher.json"] = (json.dumps(manifest.manifest(system), indent=2, ensure_ascii=False).encode() + b"\n",

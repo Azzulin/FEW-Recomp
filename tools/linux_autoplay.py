@@ -7,7 +7,7 @@ its distrobox), by default inside a headless gamescope (an invisible virtual dis
 --seconds. Root: --root or $HWDER_TEST_ROOT (fixtures in <root>/runs/autoplay/fixtures); play build: --play, by
 default the installed release (~/.local/share/HWDER/build/play); game and keys: --nsp/--keys, else the play
 settings' nsp_path/keys_path. A summary of the frame-time, 120 fps and thread lines of
-hwder.log goes to summary.txt, and --filmstrip writes a contact sheet of battle thumbnails (filmstrip.png).
+few.log goes to summary.txt, and --filmstrip writes a contact sheet of battle thumbnails (filmstrip.png).
 
     python3 hwder/tools/linux_autoplay.py --fixture autoplay --mode 120 --seconds 90 --name base120
 """
@@ -83,7 +83,7 @@ def environment(args, run):
             "XDG_CONFIG_HOME": str(run / "home/.config"), "XDG_DATA_HOME": str(run / "home/.local/share"),
             "MESA_SHADER_CACHE_DIR": str(RUNS / "mesa-cache")}
     flags = {**GAME_FILES,
-             "HWDER_LOG": str(run / "hwder.log"), "HWDER_MUTE": "1", "HWDER_NO_PRELAUNCH": "1", "HWDER_NO_DUMP": "1",
+             "HWDER_LOG": str(run / "few.log"), "HWDER_MUTE": "1", "HWDER_NO_PRELAUNCH": "1", "HWDER_NO_DUMP": "1",
              "HWDER_AUTOPLAY": "2", "HWDER_GAME_INTERP": "1" if args.mode == 120 else "0", "HWDER_GI_LOG": "1"}
     if args.fixture == "busy-spot":
         flags["HWDER_AUTOPLAY_IDLE"] = "1"  # mid-battle save: stand still so every run sees the same scene
@@ -184,7 +184,7 @@ def audio_gaps(path, seconds=30):
 
 
 def summarize(run, args, flags, outcome):
-    log = (run / "hwder.log").read_text(errors="replace") if (run / "hwder.log").exists() else ""
+    log = (run / "few.log").read_text(errors="replace") if (run / "few.log").exists() else ""
     frames = [l for l in log.splitlines() if "display: 300 frames" in l]
     gi = [l for l in log.splitlines() if l.split("] ", 1)[-1].startswith("gi: ")]
     bad = [l for l in log.splitlines() if re.search(r"fatal|TERMINATE|ABORT|signal|device lost|VK_ERROR", l)]
@@ -307,7 +307,7 @@ def main():
     if recorder:
         # The recording alone missed the 2026-10-27 buzz (a null sink keeps its own timing); the game's own counters
         # are the reliable part: any dry run or dropped mixer audio fails the check.
-        log = (run / "hwder.log").read_text(errors="replace") if (run / "hwder.log").exists() else ""
+        log = (run / "few.log").read_text(errors="replace") if (run / "few.log").exists() else ""
         # The first 10 s report covers startup (the device opens before the game's mixer produces anything).
         dry = sum(int(m) for m in re.findall(r"output ran dry (\d+) times", log)[1:])
         dropped = sum(int(m) for m in re.findall(r"mixer chunks dropped (\d+) ms", log)[1:])

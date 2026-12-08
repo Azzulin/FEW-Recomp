@@ -136,7 +136,7 @@ Checked from the public release assets:
   in the zip, the extracted kit, `HWDER Setup.exe` or `install_private_python.ps1`. The files
   were not uploaded to any online scanner.
 - **The game program behaves like a game.** `hwder.exe` (built on your PC) reads the keyboard only
-  while its own window has focus, installs a crash handler that writes `hwder.log` and minidumps
+  while its own window has focus, installs a crash handler that writes the log (`few.log`) and minidumps
   beside the exe, and has no network code (the runtime links no network library).
 
 What this does not prove: an audit cannot rule out a compromise of GitHub itself or of the

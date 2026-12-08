@@ -4,6 +4,9 @@
     bash build-linux.sh                     everything: tools, update, ARM64 -> C, compile, game folder, Steam
     bash build-linux.sh --game-dir DIR      NSPs (and prod.keys) somewhere other than "Game Files"
     bash build-linux.sh --tools-only        only the pinned build tools (used by tools/deck/build-deck-wsl.sh)
+    bash build-linux.sh --upgrade DIR       bring DIR, an earlier FEW Recomp (v0.6.0 or later) where the game was
+                                            built, up to this release: only what changed is copied and rebuilt,
+                                            there; saves, settings and caches stay (docs/updating.md)
 
 Runs on the system Python 3.8+ (standard library only), as a normal user: nothing is installed on the system.
 The build itself runs on pinned tools downloaded once and checked by SHA-256 (tools/linux/toolchain.json: Zig/Clang
@@ -21,6 +24,7 @@ Every step resumes, downloads included: run it again after an interruption and o
 """
 import argparse
 import hashlib
+import json
 import os
 from pathlib import Path
 import platform
@@ -57,6 +61,7 @@ DECK_SETTINGS = {"fps60": "0", "fps60_1080p": "0", "fps30_720p": "1", "res_630p"
 COMMON_SETTINGS = {"version": "2", "face_labels": "1", "async_shaders": "1", "save_dir": "save"}
 
 report = linux_setup.Report()
+LAST_BUILD = ROOT / "build" / "last-build.json"  # what the last finished build used (for --upgrade)
 LOG = ROOT / "build-linux.log"  # everything a run prints, to attach to a problem report (ignored by git)
 
 
@@ -197,12 +202,16 @@ def find_inputs(game_dir, keys):
     return base[0], update[0], keys
 
 
-def given_inputs(base, update, keys):
+def given_inputs(base, update, keys, reuse_update=False):
     """Files named one by one (RecompLauncher's setup step): any file names; the update's ticket says its release
-    when it is unpacked (game_update.py), and the base game is checked by the game itself when it starts."""
+    when it is unpacked (game_update.py), and the base game is checked by the game itself when it starts.
+    reuse_update: no update NSP, the one this folder already unpacked is used (an upgrade)."""
     files = []
     for what, value in (("base game NSP (--base)", base), ("update 1.5.0 NSP (--update)", update),
                         ("prod.keys (--keys)", keys)):
+        if reuse_update and what.startswith("update") and not value:
+            files.append(None)
+            continue
         if not value:
             raise BuildError(f"Missing the {what}.")
         path = Path(value).expanduser().resolve()
@@ -210,7 +219,7 @@ def given_inputs(base, update, keys):
             raise BuildError(f"The {what} was not found: {path}")
         files.append(path)
     info(f"base   : {files[0]}")
-    info(f"update : {files[1]}")
+    info(f"update : {files[1] or ROOT / 'data' / 'update'}")
     info(f"keys   : {files[2]}")
     return tuple(files)
 
@@ -338,6 +347,11 @@ def run(command, env, log=None):
 
 def unpack_update(python, env, update, keys):
     out = ROOT / "data" / "update"
+    if update is None:  # --reuse-update (an upgrade): the update an earlier build of this folder unpacked
+        if not (out / "update.json").is_file():
+            raise BuildError(f"No update unpacked in {out}: give the update 1.5.0 NSP (--update).")
+        info("already unpacked by the earlier version")
+        return out
     stamp = out / "source.txt"
     st = update.stat()
     signature = f"{update}|{st.st_size}|{st.st_mtime_ns}"
@@ -497,6 +511,70 @@ def publish(exe, out_dir, base, keys, update_dir, deck):
     if not os.access(out_dir / "few", os.X_OK):
         raise BuildError(f"{out_dir} does not allow running programs (a FAT/exFAT/NTFS drive, or mounted noexec). "
                          "Move this folder to the internal storage or an ext4/btrfs drive.")
+    # What this folder's game was built with: a later release's --upgrade starts from it.
+    LAST_BUILD.parent.mkdir(parents=True, exist_ok=True)
+    LAST_BUILD.write_text(json.dumps({"out": str(out_dir), "base": str(base), "keys": str(keys), "deck": deck},
+                                     indent=1) + "\n", encoding="utf-8")
+
+
+def read_ini(path):
+    values = {}
+    try:
+        for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+            key, sep, value = line.partition("=")
+            if sep:
+                values[key.strip()] = value.strip()
+    except OSError:
+        pass
+    return values
+
+
+def upgrade(old, a, argv):
+    """--upgrade: copies this release over `old` (tools/update_install.py), then runs the build there, with what its
+    last build used (build/last-build.json, else the game folder's hwder_settings.ini) unless given again."""
+    import update_install
+    old = Path(old).expanduser().resolve()
+    step(f"Updating {old} to this version")
+    try:
+        update_install.update(ROOT, old, log=info)
+    except update_install.UpdateError as e:
+        raise BuildError(str(e))
+    last = {}
+    try:
+        last = json.loads((old / "build" / "last-build.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        pass
+    given = set()
+    for arg in argv:
+        given.add(arg.split("=", 1)[0])
+    out = Path(a.out).expanduser().resolve() if "--out" in given else Path(last.get("out") or old / "FireEmblemWarriors")
+    ini = read_ini(out / "hwder_settings.ini")
+    base = str(Path(a.base).expanduser().resolve()) if a.base else last.get("base") or ini.get("nsp_path", "")
+    keys = str(Path(a.keys).expanduser().resolve()) if a.keys else last.get("keys") or ini.get("keys_path", "")
+    if a.update:
+        a.update = str(Path(a.update).expanduser().resolve())
+    if not base or not keys:
+        raise BuildError(f"Could not tell which game files the earlier build used (no {out / 'hwder_settings.ini'}): "
+                         "give --out with the game folder, or --base and --keys.")
+    rest, skip = [], False
+    for arg in argv:  # everything else given passes through (--jobs, --deck, --steam, --launch, --no-ui, ...)
+        if skip:
+            skip = False
+            continue
+        name = arg.split("=", 1)[0]
+        if name in ("--upgrade", "--out", "--base", "--keys", "--game-dir", "--update"):
+            skip = "=" not in arg
+            continue
+        rest.append(arg)
+    command = [sys.executable, "-u", str(old / "tools" / "linux" / "few_build.py"), "--out", str(out),
+               "--base", base, "--keys", keys]
+    command += ["--update", a.update] if a.update else ["--reuse-update"]
+    if "--steam" not in given and "--no-steam" not in given:
+        command.append("--no-steam")  # the shortcut of the earlier build already starts this game folder
+    command += rest
+    info(f"building in {old}: {' '.join(command[2:])}")
+    sys.stdout.flush()
+    return subprocess.call(command, cwd=str(old))
 
 
 def add_to_steam(out_dir, assume_yes):
@@ -528,7 +606,18 @@ def main(argv=None):
     ap.add_argument("--no-ui", action="store_true", help="no build window: the progress only in this terminal")
     ap.add_argument("--tools-only", action="store_true", help="only install the build tools")
     ap.add_argument("--tools-dir", default="", help="where the build tools go (default: ~/.local/share/FEW-Recomp)")
+    ap.add_argument("--upgrade", default="", metavar="DIR",
+                    help="update DIR, an earlier FEW Recomp where the game was built, to this release and rebuild "
+                         "only what changed, there (its saves, settings and caches stay)")
+    ap.add_argument("--reuse-update", action="store_true",
+                    help="use the update 1.5.0 already unpacked in data/update instead of an update NSP")
     a = ap.parse_args(argv)
+    if a.upgrade:
+        try:
+            return upgrade(a.upgrade, a, list(argv if argv is not None else sys.argv[1:]))
+        except BuildError as e:
+            print(f"\nERROR: {e}", file=sys.stderr, flush=True)
+            return 1
 
     out_dir = Path(a.out).expanduser().resolve()
     tools_dir = Path(a.tools_dir).expanduser().resolve() if a.tools_dir else tools_home()
@@ -556,7 +645,7 @@ def main(argv=None):
         if not a.tools_only:
             step("Your game files")
             if a.base or a.update:
-                base, update, keys = given_inputs(a.base, a.update, a.keys)
+                base, update, keys = given_inputs(a.base, a.update, a.keys, a.reuse_update)
             else:
                 base, update, keys = find_inputs(a.game_dir, a.keys)
         step(f"Build tools (downloaded once, about 190 MB, kept in {tools_dir})", "tools")

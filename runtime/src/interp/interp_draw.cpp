@@ -20,6 +20,7 @@
 // HWDER_GI_KEEP_30=1 keeps them for comparison.
 #include "host/sampler.h"
 #include "host/timing.h"
+#include "hwder/game_profile.h"
 
 #include <cmath>
 #include <cstdlib>
@@ -395,7 +396,7 @@ HW_HOOK(Battle_Tick) {
         host::name_sample_phase(5, "extra present after QueueBuffer");
         host::name_sample_phase(6, "real frame after QueueBuffer");
         const char* log = debug::str(debug::Log);
-        host::sample_current_thread(us, std::string(log && *log ? log : "hwder.log") + ".samples-main.txt");
+        host::sample_current_thread(us, std::string(log && *log ? log : HW_LOG_NAME) + ".samples-main.txt");
         return true;
     }();
     (void)sample;

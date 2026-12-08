@@ -18,6 +18,11 @@
   .\gerar-few.ps1 -BaseNsp D:\base.nsp -UpdateNsp D:\upd.nsp -Keys D:\prod.keys -ToolsData D:\cache
                              # arquivos por caminho, com qualquer nome (o setup do RecompLauncher usa assim)
   .\gerar-few.ps1 -NoUi      # sem a janela de progresso (tools\build_ui), so este terminal
+  .\gerar-few.ps1 -Upgrade D:\FEW-Recomp-v0.6.0
+                             # atualiza uma pasta onde o jogo ja foi gerado (v0.6.0 ou mais nova) para esta versao:
+                             # copia so o que mudou (tools\update_install.py) e recompila so o que isso toca, la
+                             # mesmo; saves, .ini e caches ficam. Base, chaves e DLCs: os do .ini de la (ou -BaseNsp,
+                             # -Keys, -DlcDir); sem -UpdateNsp, o update ja desempacotado la e reaproveitado.
 #>
 [CmdletBinding()]
 param(
@@ -30,7 +35,8 @@ param(
     [switch]$SoBuild,
     [switch]$Launch,
     [switch]$NoUi,                                                   # sem a janela de progresso
-    [string]$DlcDir                                                  # pasta das DLCs (padrao: a da base)
+    [string]$DlcDir,                                                 # pasta das DLCs (padrao: a da base)
+    [string]$Upgrade                                                 # pasta de uma versao anterior ja gerada: atualiza ela
 )
 
 $ErrorActionPreference = 'Stop'
@@ -60,9 +66,10 @@ function Send-BuildEvent([hashtable]$e) {
     $json = ConvertTo-Json -InputObject $e -Compress -Depth 4
     try { [IO.File]::AppendAllText($script:events, $json + "`n", (New-Object System.Text.UTF8Encoding($false))) } catch {}
 }
+$updateLabel = if ($Upgrade) { 'Updating your earlier version' } else { 'Unpacking update 1.5.0' }
 Send-BuildEvent @{ type = 'start'; title = 'Fire Emblem Warriors'; log = ''; steps = @(
     @{ id = 'check'; label = 'Checking your files' }, @{ id = 'tools'; label = 'Getting the build tools' },
-    @{ id = 'update'; label = 'Unpacking update 1.5.0' }, @{ id = 'translate'; label = "Translating the game's code to C" },
+    @{ id = 'update'; label = $updateLabel }, @{ id = 'translate'; label = "Translating the game's code to C" },
     @{ id = 'compile'; label = 'Compiling the game' }, @{ id = 'finish'; label = 'Finishing the game folder' }) }
 function Step($m, $id) {
     Write-Host "`n==> $m" -ForegroundColor Cyan
@@ -76,7 +83,36 @@ function Fail($m) {
 
 # --- entradas ---------------------------------------------------------------------------------------------
 Step 'Entradas' 'check'
-if ($BaseNsp -or $UpdateNsp) {
+$reuseUpdate = $false
+if ($Upgrade) {
+    # Atualizar uma pasta ja gerada (docs/updating.md): o jogo e refeito la, com o que o build de la ja fez.
+    if ($env:RECOMPLAUNCHER) { Fail 'O RecompLauncher atualiza o jogo do jeito dele; -Upgrade e para o FEW Recomp Setup e o uso a mao.' }
+    if (-not (Test-Path -LiteralPath $Upgrade -PathType Container)) { Fail "Pasta da versao anterior nao encontrada: '$Upgrade'." }
+    $Upgrade = (Resolve-Path -LiteralPath $Upgrade).ProviderPath
+    $oldIni = Join-Path $Upgrade 'Jogar no PC\hwder_settings.ini'
+    $prev = @{}
+    if (Test-Path -LiteralPath $oldIni) {
+        foreach ($l in [IO.File]::ReadAllLines($oldIni)) { $kv = $l -split '=', 2; if ($kv.Count -eq 2) { $prev[$kv[0].Trim()] = $kv[1].Trim() } }
+    }
+    if (-not $BaseNsp) { $BaseNsp = $prev['nsp_path'] }
+    if (-not $Keys) { $Keys = $prev['keys_path'] }
+    if (-not $DlcDir -and $prev['aoc_dir']) { $DlcDir = $prev['aoc_dir'] }
+    foreach ($f in @($BaseNsp, $Keys)) {
+        if (-not $f -or -not (Test-Path -LiteralPath $f -PathType Leaf)) {
+            Fail "Arquivo do jogo nao encontrado: '$f'. A versao anterior o usava, mas ele mudou de lugar: escolha a base e o prod.keys de novo (-BaseNsp e -Keys)."
+        }
+    }
+    $base = @(Get-Item -LiteralPath $BaseNsp)
+    if ($UpdateNsp) {
+        if (-not (Test-Path -LiteralPath $UpdateNsp -PathType Leaf)) { Fail "Arquivo nao encontrado: '$UpdateNsp'." }
+        $upd = @(Get-Item -LiteralPath $UpdateNsp)
+    } elseif (Test-Path -LiteralPath (Join-Path $Upgrade 'data\update\update.json')) {
+        $reuseUpdate = $true
+        $upd = @([pscustomobject]@{ Name = '(o ja desempacotado em ' + (Join-Path $Upgrade 'data\update') + ')' })
+    } else {
+        Fail "A versao anterior nao tem o update desempacotado (data\update): passe -UpdateNsp."
+    }
+} elseif ($BaseNsp -or $UpdateNsp) {
     # Arquivos dados um a um (setup do RecompLauncher): o ticket do update diz a versao ao desempacotar.
     foreach ($f in @($BaseNsp, $UpdateNsp, $Keys)) {
         if (-not $f -or -not (Test-Path -LiteralPath $f -PathType Leaf)) { Fail "Arquivo nao encontrado: '$f' (passe -BaseNsp, -UpdateNsp e -Keys)." }
@@ -196,15 +232,28 @@ if ($events -and -not $NoUi) {
     } catch { Write-Host "(a janela de progresso nao pode ser compilada: $($_.Exception.Message); o build segue aqui)" }
 }
 
+if ($Upgrade) {
+    # --- atualizar a pasta anterior -----------------------------------------------------------------------
+    # So os arquivos desta versao que mudaram vao para la (os iguais mantem a data, e o Ninja nao os recompila);
+    # o resto deste script roda la, com o generated\, o build\pc e o data\update que ela ja tem.
+    Step "Atualizando $Upgrade para esta versao" 'update'
+    & $py -I -B -X utf8 (Join-Path $root 'tools\update_install.py') --release $root --install $Upgrade
+    if ($LASTEXITCODE) { Fail 'A pasta anterior nao pode ser atualizada (o motivo esta na linha "update:" acima).' }
+    $kit = $root
+    $root = $Upgrade
+}
+
 $data = Join-Path $root 'data'
 $gen = Join-Path $root 'generated'
 $build = Join-Path $root 'build\pc'
 if (-not $SoBuild) {
     # --- update ------------------------------------------------------------------------------------------
-    Step 'Update 1.5.0 (ExeFS + patch do RomFS)' 'update'
+    if (-not $Upgrade) { Step 'Update 1.5.0 (ExeFS + patch do RomFS)' 'update' }
     $stamp = Join-Path $data 'update\source.txt'
-    $sig = "$($upd[0].FullName)|$($upd[0].Length)|$($upd[0].LastWriteTimeUtc.Ticks)"
-    if ((Test-Path $stamp) -and ((Get-Content $stamp -Raw).Trim() -eq $sig) -and (Test-Path (Join-Path $data 'update\update.json'))) {
+    $sig = if ($reuseUpdate) { '' } else { "$($upd[0].FullName)|$($upd[0].Length)|$($upd[0].LastWriteTimeUtc.Ticks)" }
+    if ($reuseUpdate) {
+        Write-Host 'update 1.5.0: o ja desempacotado pela versao anterior'
+    } elseif ((Test-Path $stamp) -and ((Get-Content $stamp -Raw).Trim() -eq $sig) -and (Test-Path (Join-Path $data 'update\update.json'))) {
         Write-Host 'ja desempacotado'
     } else {
         & $py -I -B -X utf8 -c "import sys; sys.path.insert(0, sys.argv[1]); import game_update as g; sys.exit(g.main(sys.argv[2:5]))" `
@@ -273,5 +322,9 @@ $o = @($o) + @($values.Keys | Where-Object { -not $seen[$_] } | ForEach-Object {
 [IO.File]::WriteAllText($ini, (($o -join "`n") + "`n"), $utf8)
 
 Write-Host "`nPronto: $dst" -ForegroundColor Green
+if ($Upgrade) {
+    Write-Host "A pasta $Upgrade agora e a $((Get-Content -LiteralPath (Join-Path $Upgrade 'RELEASE') -TotalCount 1)); jogue por ela."
+    Write-Host "A pasta $kit so trouxe a atualizacao e pode ser apagada."
+}
 Send-BuildEvent @{ type = 'done'; play = $dst; folder = $out }
 if ($Launch) { Start-Process -FilePath $dst -WorkingDirectory $out }

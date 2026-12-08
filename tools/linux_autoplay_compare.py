@@ -12,7 +12,7 @@ import sys
 
 
 def stats(run):
-    log = (Path(run) / "hwder.log").read_text(errors="replace").splitlines()
+    log = (Path(run) / "few.log").read_text(errors="replace").splitlines()
     busy, draws, frames = [], [], []
     last_draws = None
     for line in log:

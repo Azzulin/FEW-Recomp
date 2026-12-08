@@ -1,10 +1,10 @@
-"""Resumo por janela de uma sessão jogada no Deck, a partir do journal (ou de um hwder.log com horário).
+"""Resumo por janela de uma sessão jogada no Deck, a partir do journal (ou de um few.log com horário; hwder.log até a v0.6.0).
 
 Junta, a cada linha "display: 300 frames", o fps, o pior quadro, o tempo de present/limiter e os quadros não mostrados
 com as estatísticas da thread da GPU do mesmo trecho (ocupação, envios, esperas, despachos e draws), e intercala os
 eventos que mudam o ritmo (F2, modo de exibição, intervalo de troca, resolução 3D, início/fim).
 
-Pegar o journal no Deck (a Steam joga a saída do jogo nele; o hwder.log é sobrescrito a cada execução):
+Pegar o journal no Deck (a Steam joga a saída do jogo nele; o few.log é sobrescrito a cada execução):
     ssh deck@<ip> 'journalctl --user -S "AAAA-MM-DD HH:MM" -o short-iso | grep -F "[hwder]"' > journal.txt
 Uso: python tools/deck/resumo_journal.py journal.txt
 """

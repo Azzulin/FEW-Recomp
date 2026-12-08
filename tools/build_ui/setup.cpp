@@ -3,6 +3,10 @@
 //
 //   Your game files  ->  [Build the game]  ->  progress (Cancel)  ->  [Play] [Desktop shortcut] [Open game folder]
 //
+// With an earlier version's folder where the game was already built (found next to this one, or picked), the main
+// button is [Update the game] instead: gerar-few.ps1 -Upgrade copies only what changed into that folder and rebuilds
+// only what that touches, there, in minutes (docs/updating.md). Saves, settings and caches stay in it.
+//
 // It only drives gerar-few.ps1 (the same script as a build by hand) and shows its progress from the events file
 // (tools/build_events.py). Nothing of the game is in this program, and no file is copied: the game reads them where
 // they are. Practices kept from HWDER's setup, which antivirus programs had flagged: no administrator rights, an icon,
@@ -201,7 +205,7 @@ std::wstring quote_arg(const std::string& s) { return L"\"" + wide(s) + L"\""; }
 // ---- The setup itself ---------------------------------------------------------------------------------------------
 
 enum class Stage { Files, Building, Done, Failed };
-enum class Pick { None, Base, Update, Keys, DlcDir, Folder };
+enum class Pick { None, Base, Update, Keys, DlcDir, Folder, Earlier };
 
 struct Setup {
     std::string kit, release = "dev", settings_path, events_path, log_path, stamp_path, game_dir, game_exe;
@@ -224,14 +228,106 @@ struct Setup {
     bool keys_ok = false;
     int dlc_count = 0;
     std::string dlc_where;
+    // An earlier version's folder to update instead of building here (empty: build here).
+    std::string earlier, earlier_status;
+    bool earlier_ok = false, upgrading = false;
 };
 Setup* g = nullptr;
 
 std::string kit_file(const char* name) { return (fs::u8path(g->kit) / fs::u8path(name)).u8string(); }
 
+// ---- An earlier version to update (tools/update_install.py does the copying) ---------------------------------------
+
+std::string release_in(const fs::path& dir) {  // the first line of its RELEASE file, "" when it has none
+    std::string out;
+    if (SDL_IOStream* io = SDL_IOFromFile((dir / "RELEASE").u8string().c_str(), "rb")) {
+        char buf[64] = {};
+        SDL_ReadIO(io, buf, sizeof buf - 1);
+        SDL_CloseIO(io);
+        out = buf;
+    }
+    out = out.substr(0, out.find_first_of("\r\n"));
+    while (!out.empty() && isspace((unsigned char)out.back())) out.pop_back();
+    return out;
+}
+
+// v0.6.1 -> 0x000006_000001 style key; -1 when it is not a plain version.
+long long version_key(const std::string& v) {
+    unsigned a = 0, b = 0, c = 0;
+    char end = 0;
+    if (sscanf(v.c_str(), "v%u.%u.%u%c", &a, &b, &c, &end) != 3) return -1;
+    return (long long)a << 40 | (long long)b << 20 | c;
+}
+
+bool same_folder(const fs::path& a, const fs::path& b) {
+    std::error_code ec;
+    return fs::equivalent(a, b, ec);
+}
+
+// Whether `dir` is an earlier FEW Recomp folder where the game was built; `status` says what it is or why not.
+bool check_earlier(const std::string& dir, std::string& status) {
+    std::error_code ec;
+    fs::path d = fs::u8path(dir);
+    if (dir.empty()) { status.clear(); return false; }
+    if (same_folder(d, fs::u8path(g->kit))) { status = "this is this version's own folder"; return false; }
+    if (!fs::exists(d / "gerar-few.ps1", ec) || !fs::is_directory(d / "runtime", ec)) {
+        status = "not a FEW Recomp folder (pick the one you extracted the earlier version into)";
+        return false;
+    }
+    if (!fs::is_directory(d / "generated", ec) || !fs::exists(d / "Jogar no PC" / "few.exe", ec)) {
+        status = "the game was never built there";
+        return false;
+    }
+    std::string v = release_in(d);
+    long long ours = version_key(g->release), theirs = version_key(v);
+    if (ours >= 0 && theirs > ours) { status = v + ", newer than this version"; return false; }
+    status = (v.empty() ? std::string("earlier version") : v) + ", game built";
+    return true;
+}
+
+void set_earlier(const std::string& dir) {
+    g->earlier = dir;
+    g->earlier_ok = check_earlier(dir, g->earlier_status);
+}
+
+// The folder this setup's previous builds and updates used (setup.ini), else the newest earlier version next to this
+// one (Windows' "Extract all" puts each zip in its own folder: <Downloads>\FEW-Recomp-v0.6.0-Windows-x64\FEW-Recomp-v0.6.0).
+std::string find_earlier(const std::string& remembered) {
+    std::string status;
+    if (check_earlier(remembered, status)) return remembered;
+    std::string best;
+    long long best_key = -2;
+    fs::path kit = fs::u8path(g->kit);
+    std::error_code ec;
+    for (const fs::path& root : {kit.parent_path(), kit.parent_path().parent_path()}) {
+        if (root.empty() || !fs::is_directory(root, ec)) continue;
+        int seen = 0;
+        for (const auto& e : fs::directory_iterator(root, fs::directory_options::skip_permission_denied, ec)) {
+            if (++seen > 400) break;  // a crowded Downloads folder: stop looking
+            std::error_code e2;
+            if (!e.is_directory(e2)) continue;
+            std::vector<fs::path> dirs = {e.path()};
+            for (const auto& sub : fs::directory_iterator(e.path(), fs::directory_options::skip_permission_denied, e2))
+                if (sub.is_directory(e2) && dirs.size() < 8) dirs.push_back(sub.path());
+            for (const auto& d : dirs) {
+                if (!check_earlier(d.u8string(), status)) continue;
+                long long key = version_key(release_in(d));
+                if (key > best_key) best = d.u8string(), best_key = key;
+            }
+        }
+    }
+    return best;
+}
+
 void save_inputs() {
     auto values = read_ini(g->settings_path);
     values["base"] = g->in.base, values["update"] = g->in.update, values["keys"] = g->in.keys, values["dlc_dir"] = g->in.dlc_dir;
+    write_ini(g->settings_path, values);
+}
+
+void remember_game_folder(const std::string& kit) {  // the folder a later version's setup offers to update
+    auto values = read_ini(g->settings_path);
+    values["game_folder"] = kit;
     write_ini(g->settings_path, values);
 }
 
@@ -321,14 +417,19 @@ void take_dialog_result() {
     case Pick::Keys: g->in.keys = p; break;
     case Pick::DlcDir: g->in.dlc_dir = p; break;
     case Pick::Folder: use_folder(p); return;
+    case Pick::Earlier: set_earlier(p); return;
     default: break;
     }
     save_inputs();
 }
 
-void start_build() {
+void start_build(bool upgrade = false) {
     g->job.reset();
     g->message.clear();
+    g->upgrading = upgrade && g->earlier_ok;
+    fs::path home = fs::u8path(g->upgrading ? g->earlier : g->kit);
+    g->game_dir = (home / "Jogar no PC").u8string();
+    g->game_exe = (home / "Jogar no PC" / "few.exe").u8string();
     std::error_code ec;
     fs::create_directories(fs::u8path(g->events_path).parent_path(), ec);
     if (SDL_IOStream* io = SDL_IOFromFile(g->events_path.c_str(), "wb")) SDL_CloseIO(io);  // empty: a new build
@@ -339,9 +440,13 @@ void start_build() {
 
     std::wstring ps = wide(known_folder(FOLDERID_System)) + L"\\WindowsPowerShell\\v1.0\\powershell.exe";
     std::wstring cmd = L"\"" + ps + L"\" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File " + quote_arg(kit_file("gerar-few.ps1")) +
-                       L" -NoUi -BaseNsp " + quote_arg(g->in.base) + L" -UpdateNsp " + quote_arg(g->in.update) + L" -Keys " +
-                       quote_arg(g->in.keys);
-    if (!g->in.dlc_dir.empty()) cmd += L" -DlcDir " + quote_arg(g->in.dlc_dir);
+                       L" -NoUi";
+    // An update without the files picked here takes those of the earlier version's settings (gerar-few.ps1 -Upgrade).
+    if (!g->upgrading || inputs_ready()) {
+        cmd += L" -BaseNsp " + quote_arg(g->in.base) + L" -UpdateNsp " + quote_arg(g->in.update) + L" -Keys " + quote_arg(g->in.keys);
+        if (!g->in.dlc_dir.empty()) cmd += L" -DlcDir " + quote_arg(g->in.dlc_dir);
+    }
+    if (g->upgrading) cmd += L" -Upgrade " + quote_arg(g->earlier);
 
     SECURITY_ATTRIBUTES sa{sizeof sa, nullptr, TRUE};
     HANDLE out_r = nullptr, out_w = nullptr;
@@ -409,7 +514,8 @@ void poll_build() {
     if (g->job.reader.joinable()) g->job.reader.join();
     g->events.poll(g->build);  // its last words
     if (g->job.exit_code == 0 && g->build.outcome == Outcome::Done) {
-        write_ini(g->stamp_path, {{"built", stamp()}});
+        if (!g->upgrading) write_ini(g->stamp_path, {{"built", stamp()}});
+        remember_game_folder(g->upgrading ? g->earlier : g->kit);
         g->stage = Stage::Done;
     } else {
         if (g->build.outcome != Outcome::Failed) {
@@ -469,8 +575,13 @@ void draw_files(Frame& f, SDL_Window* window) {
     ImGui::TextColored(vec(kGoldLight), "Your game files");
     ImGui::PopFont();
     ImGui::TextColored(vec(kMuted), "Your own dump. The files stay where they are: nothing is copied or sent anywhere.");
-    if (gold_button("Choose a folder with all of them...", ImVec2(std::min(f.cw, 420 * f.scale), f.fs * 1.9f), false))
+    const float top_w = std::min(f.cw * 0.56f, 380 * f.scale);
+    if (gold_button("Choose a folder with all of them...", ImVec2(top_w, f.fs * 1.9f), false))
         open_dialog(window, Pick::Folder);
+    ImGui::SameLine(0, 14 * f.scale);
+    // An earlier version where the game was built: updating it takes minutes (docs/updating.md).
+    if (gold_button("Update an earlier version...", ImVec2(std::min(f.cw - top_w - 14 * f.scale, 320 * f.scale), f.fs * 1.9f), false))
+        open_dialog(window, Pick::Earlier);
     ImGui::Dummy(ImVec2(0, 4 * f.scale));
     const u64 base = g->base_info.kind == Kind::Base ? g->base_info.base : 0;
     file_row(f, window, "Base game (.nsp)", g->in.base, g->base_info.kind == Kind::Base,
@@ -482,7 +593,12 @@ void draw_files(Frame& f, SDL_Window* window) {
              g->in.keys.empty() ? "" : g->keys_ok ? "found" : "not a prod.keys file", Pick::Keys);
     std::string dlc = g->dlc_count ? std::to_string(g->dlc_count) + (g->dlc_count == 1 ? " DLC found" : " DLCs found")
                                    : "none found (optional)";
-    file_row(f, window, "DLCs (optional)", g->dlc_where, g->dlc_count > 0, dlc, Pick::DlcDir, "Choose folder...");
+    // With an earlier version chosen its row takes the DLCs' place (an update keeps the DLC folder it had).
+    if (g->earlier.empty())
+        file_row(f, window, "DLCs (optional)", g->dlc_where, g->dlc_count > 0, dlc, Pick::DlcDir, "Choose folder...");
+    else
+        file_row(f, window, "Earlier version to update", g->earlier, g->earlier_ok, g->earlier_status, Pick::Earlier,
+                 "Choose folder...");
 
     // The main button sits at the bottom of the panel, always visible, as in an installer.
     const float bh = 52 * f.scale, bottom = f.main_b.y - 40 * f.scale;
@@ -493,12 +609,24 @@ void draw_files(Frame& f, SDL_Window* window) {
                               {update_ok, "update 1.5.0"}, {g->keys_ok, "your prod.keys"}})
         if (!have) missing += (missing.empty() ? "" : ", ") + std::string(name);
     ImGui::PushFont(nullptr, f.fb * 0.85f);
-    if (ready) ImGui::TextColored(vec(kMuted), "The first build downloads its tools once (about 1 GB) and takes about 20-45 minutes.");
+    if (g->earlier_ok)
+        ImGui::TextColored(vec(kMuted), "Updates the game in the earlier version's folder: usually a few minutes. Saves and settings stay.");
+    else if (ready) ImGui::TextColored(vec(kMuted), "The first build downloads its tools once (about 1 GB) and takes about 20-45 minutes.");
     else ImGui::TextColored(vec(kGoldLight), "Still needed: %s.", missing.c_str());
     ImGui::PopFont();
-    if (g->focus_main && ready) { ImGui::SetKeyboardFocusHere(); g->focus_main = false; }
-    if (gold_button("Build the game", ImVec2(std::min(f.cw * 0.5f, 300 * f.scale), bh), true, ready)) start_build();
-    bool built = fs::exists(fs::u8path(g->game_exe));
+    if (g->focus_main && (ready || g->earlier_ok)) { ImGui::SetKeyboardFocusHere(); g->focus_main = false; }
+    if (g->earlier_ok) {
+        if (gold_button("Update the game", ImVec2(std::min(f.cw * 0.5f, 300 * f.scale), bh), true)) start_build(true);
+        ImGui::SameLine(0, 16 * f.scale);
+        if (gold_button("Build here instead", ImVec2(260 * f.scale, bh), false, ready)) set_earlier("");
+    } else {
+        if (gold_button("Build the game", ImVec2(std::min(f.cw * 0.5f, 300 * f.scale), bh), true, ready)) start_build();
+        if (!g->earlier.empty()) {  // a folder that cannot be updated: its row says why; this brings the DLCs back
+            ImGui::SameLine(0, 16 * f.scale);
+            if (gold_button("Don't update", ImVec2(220 * f.scale, bh), false)) set_earlier("");
+        }
+    }
+    bool built = !g->earlier_ok && fs::exists(fs::u8path(g->game_exe));
     if (built) {
         ImGui::SameLine(0, 16 * f.scale);
         if (gold_button("Back to Play", ImVec2(200 * f.scale, bh), false)) g->stage = Stage::Done;
@@ -527,7 +655,11 @@ void draw_done(Frame& f) {
     ImGui::PushFont(nullptr, f.fb * 1.6f);
     ImGui::TextColored(vec(kGoldLight), "Your game is ready");
     ImGui::PopFont();
-    if (g->build.started)
+    if (g->upgrading && g->build.started)
+        ImGui::TextColored(vec(kMuted), "Updated in %s, in %s. Play from there from now on: this folder only brought "
+                                        "the update and can be deleted.",
+                           duration(std::max(0.0, g->build.last_t - g->build.start_t)).c_str(), g->earlier.c_str());
+    else if (g->build.started)
         ImGui::TextColored(vec(kMuted), "Built in %s. Start it from here, from a desktop shortcut, or with few.exe in the "
                                         "game folder.", duration(std::max(0.0, g->build.last_t - g->build.start_t)).c_str());
     else
@@ -567,7 +699,7 @@ void draw_failed(Frame& f) {
     ImGui::Dummy(ImVec2(0, 14 * f.scale));
     if (g->focus_main) { ImGui::SetKeyboardFocusHere(); g->focus_main = false; }
     float bh = 52 * f.scale, gap = 16 * f.scale;
-    if (gold_button("Build again", ImVec2(220 * f.scale, bh), true)) start_build();
+    if (gold_button("Build again", ImVec2(220 * f.scale, bh), true)) start_build(g->upgrading);
     ImGui::SameLine(0, gap);
     if (gold_button("Open the build log", ImVec2(240 * f.scale, bh), false)) open_path(g->log_path);
     ImGui::SameLine(0, gap);
@@ -616,7 +748,10 @@ bool setup_init(SDL_Window*, std::string& error) {
     g->checked.base = "\x01";
     std::error_code ec;
     if (fs::exists(fs::u8path(g->game_exe), ec) && read_ini(g->stamp_path)["built"] == stamp()) g->stage = Stage::Done;
-    if (const char* a = getenv("FEW_SETUP_AUTOBUILD"); a && *a && strcmp(a, "0") && inputs_ready()) start_build();  // tests
+    if (!fs::exists(fs::u8path(g->game_exe), ec)) set_earlier(find_earlier(values["game_folder"]));
+    if (const char* up = getenv("FEW_SETUP_UPGRADE"); up && *up) set_earlier(up);  // tests: as if picked
+    if (const char* a = getenv("FEW_SETUP_AUTOBUILD"); a && *a && strcmp(a, "0") && (inputs_ready() || g->earlier_ok))
+        start_build(g->earlier_ok);  // tests
     return true;
 }
 

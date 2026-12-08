@@ -33,8 +33,8 @@ $src = @(Get-Content -LiteralPath (Join-Path $play 'hwder_settings.ini') | Where
 $src += @($Ini -split ';' | Where-Object { $_.Trim() })
 Set-Content -LiteralPath (Join-Path $run 'hwder_settings.ini') -Value $src -Encoding utf8
 if ($Fresh -and (Test-Path -LiteralPath (Join-Path $run 'save'))) { Remove-Item -LiteralPath (Join-Path $run 'save') -Recurse -Force }
-$log = Join-Path $run 'hwder.log'
-if (Test-Path -LiteralPath $log) { Remove-Item -LiteralPath $log -Force }
+$log = Join-Path $run 'few.log'  # hwder.log up to v0.6.0
+foreach ($l in @($log, (Join-Path $run 'hwder.log'))) { if (Test-Path -LiteralPath $l) { Remove-Item -LiteralPath $l -Force } }
 
 $env:HWDER_NO_PRELAUNCH = '1'; $env:HWDER_OFFSCREEN = '1'; $env:HWDER_MUTE = '1'
 if ($Script) { $env:HWDER_INPUT_SCRIPT = (Resolve-Path -LiteralPath $Script).ProviderPath } else { Remove-Item Env:HWDER_INPUT_SCRIPT -ErrorAction SilentlyContinue }

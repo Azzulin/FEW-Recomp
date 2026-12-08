@@ -190,7 +190,7 @@ also works over SSH or in Konsole with  sh instalar-no-deck.sh --yes  (Steam clo
 - The first minutes stutter while shaders compile; the caches (pipeline_cache.bin, pipeline_warmup.bin) stay here
   and the stutter goes down with use.
 - F1 (or holding View) opens the runtime menu. F2 toggles 60 fps battles on the fly (on the Deck: map a back
-  button to F2 in Steam's controller layout). Log: hwder.log in this folder.
+  button to F2 in Steam's controller layout). Log: few.log in this folder.
 - Full guide: GUIDE.md in the source folder.
 '@
 

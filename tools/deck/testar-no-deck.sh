@@ -1,8 +1,8 @@
 #!/bin/bash
 # Teste de abertura no Steam Deck, pelo PC (Git Bash): roda o few por alguns segundos com a janela oculta e sem
 # som (HWDER_OFFSCREEN + HWDER_MUTE: não aparece na tela de quem está no Deck), depois resume o log.
-# Não roda se houver um jogo aberto no Deck. O log completo fica em <pasta>/hwder.log (o jogo o recria a cada
-# execução; jogar depois sobrescreve).
+# Não roda se houver um jogo aberto no Deck. O log completo fica em <pasta>/few.log (hwder.log até a v0.6.0; o
+# jogo o recria a cada execução; jogar depois sobrescreve).
 #
 # Uso:  bash tools/deck/testar-no-deck.sh [segundos=90] [pasta no Deck]
 # Variáveis: DECK_HOST (ex.: deck@<ip>), DECK_KEY (chave SSH; opcional), também em tools/deck/deck.local,
@@ -80,14 +80,15 @@ fi
 echo "== saiu com $code após $(( $(date +%s) - start )) s (124 = encerrado pelo teste)"
 echo "== stdout/stderr (fim)"; tail -n 8 /tmp/few-stdout.txt
 echo "== log"
-grep -E 'vulkan: |nsp: (program|update|version)|aoc:|vi: first frame|display: 300 frames|fatal|error|unimplemented instruction|\[shader\]|mem: no write watch|write watch|frame fence|hang: gpu|gpu thread busy|per frame: [0-9.]+ dispatches' hwder.log | head -80
-echo "== últimas linhas"; tail -n 6 hwder.log
+LOG=few.log; [ -f few.log ] || LOG=hwder.log  # hwder.log: builds up to v0.6.0
+grep -E 'vulkan: |nsp: (program|update|version)|aoc:|vi: first frame|display: 300 frames|fatal|error|unimplemented instruction|\[shader\]|mem: no write watch|write watch|frame fence|hang: gpu|gpu thread busy|per frame: [0-9.]+ dispatches' "$LOG" | head -80
+echo "== últimas linhas"; tail -n 6 "$LOG"
 EOF
 
 if [ -n "${DECK_PACE:-}" ]; then
     ROOT=$(cd "$(dirname "$0")/../.." && pwd)
     mkdir -p "$ROOT/build"
-    ssh_deck -n "grep 'pace: present' '$DEST/hwder.log'" > "$ROOT/build/deck_pace.log" || true
+    ssh_deck -n "grep -h 'pace: present' '$DEST/few.log' '$DEST/hwder.log' 2>/dev/null" > "$ROOT/build/deck_pace.log" || true
     echo "== ritmo de quadros (build/deck_pace.log)"
     PY=""  # no Windows, "python3" pode ser o atalho da Microsoft Store, que não roda nada
     for c in python3 python; do "$c" -c '' 2>/dev/null && { PY=$c; break; }; done

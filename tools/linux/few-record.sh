@@ -34,7 +34,9 @@ finish() {
     else
         echo "Nothing was recorded (the game closed too early?)"
     fi
-    [ -f hwder.log ] && cp -f hwder.log "recordings/$name.log"
+    for log in few.log hwder.log; do  # hwder.log: builds up to v0.6.0
+        [ -f "$log" ] && { cp -f "$log" "recordings/$name.log"; break; }
+    done
     [ -f pipeline_catalog.shipped.bin ] && mv -f pipeline_catalog.shipped.bin pipeline_catalog.bin
 }
 

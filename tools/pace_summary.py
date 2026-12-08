@@ -1,11 +1,11 @@
-"""Frame pacing summary from a hwder.log recorded with HWDER_PACE_TRACE=1.
+"""Frame pacing summary from a few.log (hwder.log up to v0.6.0) recorded with HWDER_PACE_TRACE=1.
 
 Each presented frame logs "[  s.ms] pace: present dt <ms> iv <swap interval> ...". The report splits the run into
 windows (default 20 s) and prints, per window: presents, fps, median and 95th percentile frame time, the share of
 frames slower than the threshold (default 20 ms, i.e. below 50 fps) and the swap interval the game asked for
 (1 = 60 Hz, 2 = 30 Hz). The first frames of a window that straddles a loading screen show up as a high p95.
 
-Usage: python tools/pace_summary.py build/run/hwder.log [--window 20] [--slow-ms 20] [--from 100 --to 230]
+Usage: python tools/pace_summary.py build/run/few.log [--window 20] [--slow-ms 20] [--from 100 --to 230]
 """
 import argparse
 import collections

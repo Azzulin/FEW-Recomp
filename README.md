@@ -88,8 +88,9 @@ testing. If you have the hardware and want to help (testing or porting), open an
 
 ### Found a problem?
 
-Open an issue at <https://github.com/Azzulin/FEW-Recomp/issues> with your hardware, what happened and the
-`hwder.log` from the game folder ([how to report](GUIDE.md#9-reporting-a-problem)). Never attach game files, keys,
+Open an issue at <https://github.com/Azzulin/FEW-Recomp/issues> with the version, your hardware, what happened and the
+`few.log` from the game folder ([how to report](GUIDE.md#9-reporting-a-problem)). Fixes go into the latest version, and
+[updating](GUIDE.md#7-updating-to-a-newer-version) an earlier one only takes minutes. Never attach game files, keys,
 the built executable or saves.
 
 ### Credits

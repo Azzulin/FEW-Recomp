@@ -20,6 +20,8 @@ def region_of(title_id):
     return None
 UPDATE_VERSION = 327680                  # 1.5.0: the ExeFS the generated code is built from
 NAME = "Fire Emblem Warriors"
+PROJECT = "FEW Recomp"                   # this port (HW_PROJECT_NAME in runtime/include/hwder/game_profile.h)
+LOG_NAME = "few.log"                     # its log beside the executable (HW_LOG_NAME; hwder.log up to v0.6.0)
 # Key art on Nintendo's store image service (assets.nintendo.com/image/upload/<crop>/<this>): US store page
 # fire-emblem-warriors-switch, NSUID 70010000000600. Steam's box art for the shortcut is cropped from it.
 STORE_ART = ("/store/software/switch/70010000000600/"

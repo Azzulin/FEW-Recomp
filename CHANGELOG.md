@@ -2,6 +2,24 @@
 
 ## Unreleased
 
+## FEW Recomp v0.6.1 (2026-12-08)
+
+- **Update in minutes instead of building again.** Extract a new version into a new folder and open FEW Recomp
+  Setup: it finds your earlier version (v0.6.0 or later) next to it, or you pick its folder, and **Update the game**
+  copies only the files that changed into that folder and recompiles only what they touch. Usually a few minutes
+  instead of 20–45 (and much less than an hour on the Steam Deck). Saves, settings, shader caches and shortcuts stay;
+  keep playing from the earlier folder. On Linux and the Deck: `bash build-linux.sh --upgrade <earlier folder>` from
+  the new one; by hand on Windows: `gerar-few.ps1 -Upgrade <earlier folder>`. See *Updating* in the guide.
+- **Extracting a new version over an old folder no longer leaves old code in the game.** Every file in a release has
+  the same date, so a build in a folder built before could take changed files for old ones and skip them. The build
+  now checks the runtime's files by content and recompiles the ones that changed. Updating as above is still faster.
+- **The log is now `few.log`** (it was `hwder.log`, the name of the project this port is built on) and its first
+  line says the version: `FEW Recomp v0.6.1 (…)`. A leftover `hwder.log` is removed when the game starts, so an old
+  log is never attached to a report by mistake. The F1 menu shows the same version line.
+- **Problem reports ask for the version.** Fixes go into the latest version from now on: if yours is older, update
+  first (minutes, as above) and check whether the problem is still there.
+- Rebuilding without changes skips the translation of the game's code when nothing it reads changed (about 2–3
+  minutes less).
 - **RecompLauncher: prod.keys is picked for this game** (#9, thanks Xarishark). The launcher is retiring its shared
   key file, so the setup screen now asks for `prod.keys` as a file of its own. The launcher also checks the base
   game's title ID (US or Japanese), so it refuses another game's NSP right away and shows the Verified Copies mark.

@@ -8,6 +8,7 @@
 
 #include "host/platform.h"
 #include "hwder/runtime.h"
+#include "hwder/game_profile.h"
 
 namespace host {
 volatile unsigned char g_sample_phase = 0;
@@ -49,7 +50,7 @@ bool timeline_init() {
     g_tl_end = g_tl_start + (long long)((secs > 0 ? secs : 0.5) * f.QuadPart);
     g_tl = static_cast<TlEvent*>(std::calloc(kTlMax, sizeof(TlEvent)));
     const char* log = debug::str(debug::Log);
-    std::string path = std::string(log && *log ? log : "hwder.log") + ".timeline.txt";
+    std::string path = std::string(log && *log ? log : HW_LOG_NAME) + ".timeline.txt";
     std::thread([path] {
         for (;;) {
             std::this_thread::sleep_for(std::chrono::milliseconds(200));

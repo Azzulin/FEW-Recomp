@@ -193,9 +193,17 @@ def build(a):
     result = subprocess.run(args, env=env)
     if result.returncode:
         return result.returncode
+    # The game: sources that came back with old dates (a release extracted over this folder) are rebuilt anyway.
+    honest = mode == "release" and not a.target
+    if honest:
+        import source_state
+        source_state.prepare(ROOT, bdir)
     target = a.target or ("managed_compatibility" if getattr(a, "managed_probe", False) else "hwder_setup" if a.setup_ui else "synthetic_tests" if a.synthetic_tests else "host_tests" if a.host_tests else "hwder_game" if a.game_only else "hwder")
     # With FEW_EVENTS set (the build window is open), the progress also goes there (tools/build_events.py).
-    return build_events.run_ninja(ninja, bdir, a.jobs, target, env, ROOT)
+    code = build_events.run_ninja(ninja, bdir, a.jobs, target, env, ROOT)
+    if honest and code == 0:
+        source_state.finish(ROOT, bdir)
+    return code
 
 
 if __name__ == "__main__":

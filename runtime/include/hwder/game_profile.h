@@ -19,6 +19,11 @@
 #define HW_GAME_REGION "US"
 #endif
 #define HW_GAME_NAME "Fire Emblem Warriors"
+// This port's name (logs, the F1 menu's build line) and its log file beside the executable (HWDER_LOG moves it).
+// Builds up to v0.6.0 wrote hwder.log: core.cpp removes a leftover one so a report never carries an old log.
+#define HW_PROJECT_NAME "FEW Recomp"
+#define HW_LOG_NAME "few.log"
+#define HW_OLD_LOG_NAME "hwder.log"
 // The update the generated code is built from (CNMT version; display version 1.5.0).
 #define HW_GAME_UPDATE_VERSION 327680u
 #define HW_GAME_DISPLAY_VERSION "1.5.0"

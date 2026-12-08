@@ -11,6 +11,7 @@ Outputs (in generated/):
   sources.cmake   file list for CMake
 """
 import argparse
+import hashlib
 import os
 import re
 import sys
@@ -58,6 +59,45 @@ def update_region(exefs):
     return meta.get("region") or region_of(int(meta.get("title_id", "0"), 16)) or "US"
 
 
+GEN_INPUTS = ".gen-inputs"  # in --out: the fingerprint of the inputs of the last complete translation
+
+
+def input_fingerprint(a, extra_paths):
+    """SHA-256 of everything a translation reads: this generator (tools/recomp without the reference games/ folder,
+    tools/nso.py, tools/game_profile.py), the ExeFS and its update.json, the extra entry points, hooks, symbols and
+    signatures, and the options. The same fingerprint gives the same generated/, so the translation can be skipped:
+    a FEW Recomp update that does not touch the generator then rebuilds only the runtime."""
+    tools = os.path.dirname(HERE)
+    files = [os.path.join(tools, "nso.py"), os.path.join(tools, "game_profile.py")]
+    for dirpath, dirnames, names in os.walk(HERE):
+        dirnames[:] = sorted(d for d in dirnames if d not in ("__pycache__", "games"))
+        files += [os.path.join(dirpath, n) for n in sorted(names)]
+    if os.path.isdir(a.exefs):
+        files += [os.path.join(a.exefs, n) for n in sorted(os.listdir(a.exefs))]
+    files += [os.path.join(a.exefs, "..", "update.json"), a.hooks, a.symbols, a.sigs] + list(extra_paths)
+    h = hashlib.sha256()
+    options = {k: v for k, v in vars(a).items() if k not in ("force", "out")}
+    h.update(repr(sorted(options.items())).encode())
+    for path in files:
+        h.update(os.path.normcase(os.path.abspath(path)).encode() + b"\0")
+        if os.path.isfile(path):
+            with open(path, "rb") as f:
+                h.update(hashlib.sha256(f.read()).digest())
+        else:
+            h.update(b"missing")
+    return h.hexdigest()
+
+
+def outputs_complete(out):
+    """Every file the last translation listed in sources.cmake, and the files written beside them, exist."""
+    try:
+        listed = re.findall(r"\$\{GEN_DIR\}/(\S+)", open(os.path.join(out, "sources.cmake")).read())
+    except OSError:
+        return False
+    names = listed + ["funcs.h", "functable.c", "module_info.c", "symbols.h"]
+    return bool(listed) and all(os.path.isfile(os.path.join(out, n)) for n in names)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--modules", default="rtld,main,subsdk0,subsdk1,sdk")
@@ -77,16 +117,31 @@ def main():
                     help="keep guest registers in Ctx throughout (gen.regcache_emit; A/B tests)")
     ap.add_argument("--no-libc-intrinsics", action="store_true",
                     help="translate the SDK's memcpy/memset/... like any other function (A/B tests)")
+    ap.add_argument("--force", action="store_true",
+                    help="translate even when nothing it reads changed since the last complete translation")
     a = ap.parse_args()
     t0 = time.time()
 
     def log(s):
         print(f"[{time.time() - t0:6.1f}s] {s}", flush=True)
 
+    extra_paths = a.extra or [os.path.join(HERE, "extra_entries.txt"),
+                              os.path.join(HERE, "..", "..", "data", "extra_entries.txt")]
+    fingerprint = input_fingerprint(a, extra_paths)
+    stamp_path = os.path.join(a.out, GEN_INPUTS)
+    try:
+        previous = open(stamp_path).read().strip()
+    except OSError:
+        previous = ""
+    if not a.force and previous == fingerprint and outputs_complete(a.out):
+        log(f"up to date: nothing the translation reads changed, {a.out} kept as it is (--force translates anyway)")
+        return
+    if os.path.exists(stamp_path):
+        os.remove(stamp_path)  # an interrupted translation must not look complete
+
     proc = Process(a.exefs)
     extra = set()
-    for path in a.extra or [os.path.join(HERE, "extra_entries.txt"),
-                            os.path.join(HERE, "..", "..", "data", "extra_entries.txt")]:
+    for path in extra_paths:
         if os.path.exists(path):
             ents = {int(x, 16) for x in open(path).read().split() if x.strip()}
             log(f"{len(ents)} extra entry points from {path}")
@@ -174,28 +229,24 @@ def main():
 
     region = update_region(a.exefs)
     log(f"release: {region}")
-    with open(os.path.join(a.out, "sources.cmake"), "w") as f:
-        f.write("set(RECOMP_SOURCES\n" + "".join(f"  ${{GEN_DIR}}/{x}\n" for x in files) + ")\n")
-        # The release of the dump the code came from; CMake passes it to the runtime (hwder/game_profile.h).
-        f.write(f'set(HW_GAME_REGION "{region}")\n')
-    with open(os.path.join(a.out, "funcs.h"), "w") as f:
-        f.write('#pragma once\n#include "hwder/cpu.h"\n#include "hwder/dispatch.h"\n')
-        for st in all_starts:
-            f.write(f"void {fn_name(st)}(Ctx* restrict c);\n")
-    with open(os.path.join(a.out, "functable.c"), "w") as f:
-        f.write('#include "funcs.h"\n\nconst HwFuncEntry hw_func_table[] = {\n')
-        for st in all_starts:
-            f.write(f"  {{ {hx(st)}, {fn_name(st)} }},\n")
-        f.write("};\nconst unsigned hw_func_count = sizeof(hw_func_table) / sizeof(hw_func_table[0]);\n")
-        # Functions that accept entry at any instruction (unresolved indirect branches), sorted.
-        f.write("const unsigned long long hw_resumable[] = {" + ",".join(hx(x) for x in sorted(resumable)) + ",0};\n")
-        f.write(f"const unsigned hw_resumable_count = {len(resumable)};\n")
-        # Named guest symbols (tools/recomp/symbols.txt), sorted by address, for backtraces and logs.
-        f.write("const HwSymbol hw_symbols[] = {\n")
-        for addr, name, _, _ in sorted(symbols):
-            f.write(f'  {{ {hx(addr)}, "{name}" }},\n')
-        f.write("  { 0, 0 },\n};\n")
-        f.write(f"const unsigned hw_symbol_count = {len(symbols)};\n")
+    # Written only when they change, like the rc_ files: an unchanged run rebuilds nothing and CMake keeps its setup.
+    write_if_changed("sources.cmake", "set(RECOMP_SOURCES\n" + "".join(f"  ${{GEN_DIR}}/{x}\n" for x in files) + ")\n"
+                     # The release of the dump the code came from; CMake passes it to the runtime (hwder/game_profile.h).
+                     + f'set(HW_GAME_REGION "{region}")\n')
+    write_if_changed("funcs.h", '#pragma once\n#include "hwder/cpu.h"\n#include "hwder/dispatch.h"\n'
+                     + "".join(f"void {fn_name(st)}(Ctx* restrict c);\n" for st in all_starts))
+    table = ['#include "funcs.h"\n\nconst HwFuncEntry hw_func_table[] = {\n']
+    table += [f"  {{ {hx(st)}, {fn_name(st)} }},\n" for st in all_starts]
+    table.append("};\nconst unsigned hw_func_count = sizeof(hw_func_table) / sizeof(hw_func_table[0]);\n")
+    # Functions that accept entry at any instruction (unresolved indirect branches), sorted.
+    table.append("const unsigned long long hw_resumable[] = {" + ",".join(hx(x) for x in sorted(resumable)) + ",0};\n")
+    table.append(f"const unsigned hw_resumable_count = {len(resumable)};\n")
+    # Named guest symbols (tools/recomp/symbols.txt), sorted by address, for backtraces and logs.
+    table.append("const HwSymbol hw_symbols[] = {\n")
+    table += [f'  {{ {hx(addr)}, "{name}" }},\n' for addr, name, _, _ in sorted(symbols)]
+    table.append("  { 0, 0 },\n};\n")
+    table.append(f"const unsigned hw_symbol_count = {len(symbols)};\n")
+    write_if_changed("functable.c", "".join(table))
     starts_set = set(all_starts)
     sym_h = ["#pragma once", '#include "hwder/cpu.h"', "// Generated by tools/recomp/gen_main.py from tools/recomp/symbols.txt.",
              "// f_<Name> is the recompiled function; f_<Name>_orig the generated body of a hooked one; HW_ADDR_<Name> the guest address.",
@@ -213,12 +264,14 @@ def main():
             sym_h.append(f"void {fn_name(addr)}_orig(Ctx* c);")
     sym_h += ["#ifdef __cplusplus", "}", "#endif", ""]
     write_if_changed("symbols.h", "\n".join(sym_h))
-    with open(os.path.join(a.out, "module_info.c"), "w") as f:
-        f.write('#include "hwder/module.h"\n\nconst HwModuleInfo hw_modules[] = {\n')
-        for name, base, size, tlo, thi, build_id in mod_infos:
-            f.write(f'  {{ "{name}", {hx(base)}, {hx(size)}, {hx(tlo)}, {hx(thi)}\n'
+    info = ['#include "hwder/module.h"\n\nconst HwModuleInfo hw_modules[] = {\n']
+    for name, base, size, tlo, thi, build_id in mod_infos:
+        info.append(f'  {{ "{name}", {hx(base)}, {hx(size)}, {hx(tlo)}, {hx(thi)}\n'
                     f'#ifdef HW_MODULE_HAS_BUILD_ID\n    , "{build_id}"\n#endif\n  }},\n')
-        f.write("};\nconst unsigned hw_module_count = sizeof(hw_modules) / sizeof(hw_modules[0]);\n")
+    info.append("};\nconst unsigned hw_module_count = sizeof(hw_modules) / sizeof(hw_modules[0]);\n")
+    write_if_changed("module_info.c", "".join(info))
+    with open(stamp_path, "w") as f:  # last: only a complete translation is skipped next time
+        f.write(fingerprint + "\n")
     log(f"done: {len(all_starts)} functions in {len(files)} files")
 
 

@@ -931,12 +931,12 @@ static void tab_mods(bool& changed) {
 
 static void tab_tools(bool& changed) {
     section("Files");
-    if (ImGui::Button("Open hwder.log")) display::open_path("hwder.log");
+    if (ImGui::Button("Open " HW_LOG_NAME)) display::open_path(HW_LOG_NAME);
     ImGui::SameLine();
     if (ImGui::Button("Open game folder")) display::open_path(".");
 
     section("Debug switches");
-    ImGui::TextDisabled("Each writes extra detail to hwder.log and can slow the game down. Read once at startup.");
+    ImGui::TextDisabled("Each writes extra detail to " HW_LOG_NAME " and can slow the game down. Read once at startup.");
     {
         static const char* switches[][2] = {
             {"HWDER_VALIDATION", "Vulkan validation layers (needs the Vulkan SDK)"},
@@ -1013,9 +1013,9 @@ static void tab_tools(bool& changed) {
     }
 
     section("Build");
-    // Build identity for bug reports (same string as the first line of hwder.log).
+    // Build identity for bug reports (as on the first line of the log).
     static char version[160];
-    if (!version[0]) snprintf(version, sizeof(version), "HWDER %s (commit %s, built %s)", hw_version(), hw_commit(), hw_build_date());
+    if (!version[0]) snprintf(version, sizeof(version), HW_PROJECT_NAME " %s (commit %s, built %s)", hw_version(), hw_commit(), hw_build_date());
     ImGui::TextDisabled("%s", version);
     ImGui::SameLine();
     if (ImGui::SmallButton("Copy")) ImGui::SetClipboardText(version);

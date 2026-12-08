@@ -56,7 +56,7 @@ jobs:
 
       - name: Unit tests (no game, no network)
         if: env.SKIP != 'true'
-        run: python -m unittest tools/tests/test_build_events.py tools/tests/test_pipeline_catalog.py tools/tests/test_recomplauncher.py tools/tests/test_symbol_sigs.py tools/tests/test_release.py
+        run: python -m unittest tools/tests/test_build_events.py tools/tests/test_pipeline_catalog.py tools/tests/test_recomplauncher.py tools/tests/test_symbol_sigs.py tools/tests/test_release.py tools/tests/test_update_install.py tools/tests/test_source_state.py
 
       - name: Release notes from CHANGELOG.md
         if: env.SKIP != 'true'

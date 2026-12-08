@@ -56,7 +56,7 @@ Linux rodaria pelo Proton.
   `HWDER_UPDATE`, `HWDER_AOC_DIR={install}/dlc` e `HWDER_NO_PRELAUNCH=1`. Nada depende de caminho absoluto no
   `hwder_settings.ini`, então mover a pasta do jogo não quebra nada. A base é lida durante o jogo (RomFS), por isso o
   launcher continua pedindo a cópia (`start` usa `{input:game}`); sem `keeps_copy`.
-- **Saves e logs**: `folders.saves`/`saves` = `<pasta do jogo>/save`; `folders.logs` = a pasta do jogo (`hwder.log`).
+- **Saves e logs**: `folders.saves`/`saves` = `<pasta do jogo>/save`; `folders.logs` = a pasta do jogo (`few.log`; `hwder.log` até a v0.6.0).
 
 ## Publicar uma release
 

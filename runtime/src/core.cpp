@@ -454,7 +454,7 @@ static void install_linux_crash_handlers() {
         hw_log_backtrace("std::terminate");
         std::_Exit(3);
     });
-    // The crash report goes into hwder.log (and stderr): signal, faulting address, host thread and a backtrace,
+    // The crash report goes into the log (few.log, and stderr): signal, faulting address, host thread and a backtrace,
     // whose names include the recompiled guest functions (f_<address>, the executable exports its symbols).
     // Only async-signal-safe calls; backtrace() is called once here so its library is loaded before a crash.
     // The default handler then produces the distribution's ordinary core dump, subject to its policy.
@@ -712,16 +712,21 @@ static int runtime_main(int argc, char** argv) {
     if (chdir(dir.c_str()) != 0) { std::perror("chdir executable directory"); return 1; }
 #endif  // caches, settings and saves live beside the exe
     std::string log_path = env_u8("HWDER_LOG");
-    if (log_path.empty()) log_path = dir + "/hwder.log";
+    if (log_path.empty()) {
+        log_path = dir + "/" HW_LOG_NAME;
+        // Builds up to v0.6.0 wrote hwder.log here: a leftover one would be attached to a report instead of this one.
+        std::error_code ec;
+        std::filesystem::remove(std::filesystem::u8path(dir + "/" HW_OLD_LOG_NAME), ec);
+    }
     g_log = fopen_u8(log_path, "w");
-    hw_log("HWDER %s (commit %s, built %s)", hw_version(), hw_commit(), hw_build_date());
+    hw_log(HW_PROJECT_NAME " %s (commit %s, built %s; runtime HWDER v0.3.5)", hw_version(), hw_commit(), hw_build_date());
 #ifdef _WIN32
     prefer_performance_cores();
     std::string no_dump = env_u8("HWDER_NO_DUMP");
     if (no_dump.empty() || no_dump == "0") {
         wchar_t* file = nullptr;
         if (GetFullPathNameW(to_w(log_path).c_str(), MAX_PATH, g_dump_dir, &file) && file) {
-            file[-1] = 0;  // strip "\hwder.log"
+            file[-1] = 0;  // strip the file name
             prune_crash_dumps(g_dump_dir, 5);
         } else {
             g_dump_dir[0] = 0;

@@ -99,7 +99,8 @@ Your NSPs and keys are read where they are, never copied or uploaded. On Linux t
    by PowerShell, minimized in the taskbar (leave it open). The first build downloads its tools once and takes about
    20–45 minutes. **Cancel** stops it; building again continues where it stopped.
 4. **Play**, or **Desktop shortcut** to start it from the desktop next time. Opening the setup again goes straight to
-   Play; **Change files or build again** after a new version or other files.
+   Play; **Change files or build again** after other files. For a new version, see
+   [7. Updating](#7-updating-to-a-newer-version): it only takes minutes.
 
 Your choices are remembered (`%LOCALAPPDATA%\FEW-Recomp\setup.ini`, paths only); the files are never copied or sent
 anywhere. The game ends up in **`Jogar no PC\few.exe`** ("Play on PC") inside the folder. If a build stops, the setup
@@ -131,6 +132,7 @@ it resumes. Before compiling, a **build window** opens next to PowerShell with t
 | `-Jobs 4` | fewer parallel compiles (less RAM) |
 | `-SoBuild` | only recompile (skip unpacking and translating) |
 | `-NoUi` | no build window, only PowerShell |
+| `-Upgrade D:\Games\FEW-Recomp-v0.6.0` | update an earlier version where the game was built ([7](#7-updating-to-a-newer-version)) |
 
 ## 5A. Steam Deck, step by step
 
@@ -206,6 +208,7 @@ Steam are both supported. Immutable systems (Bazzite, SteamOS) need nothing extr
 | `--march CPU` | compile for one CPU family, e.g. `znver3` (default: generic AVX2; `znver2` on a Deck) |
 | `--launch` | start the game when the build is done |
 | `--no-ui` | no build window (the progress window that opens before compiling), only the terminal |
+| `--upgrade DIR` | update DIR, an earlier version where the game was built ([7](#7-updating-to-a-newer-version)) |
 
 Files it creates (all ignored by git): `data/update` (the unpacked update), `generated/` (C code), `build/linux/`
 (compiler output and `build.log`), `FireEmblemWarriors/` (the game) and `~/.local/share/FEW-Recomp` (build tools,
@@ -270,7 +273,7 @@ The game keeps everything in its own folder — `Jogar no PC\` on Windows, `Fire
 |---|---|
 | Saves | `save/` — back this folder up |
 | Settings | `hwder_settings.ini` (also changed from the **F1** menu) |
-| Log | `hwder.log` |
+| Log | `few.log` (`hwder.log` up to v0.6.0); its first line says the version |
 | Shader caches | `pipeline_cache.bin`, `pipeline_warmup.bin` (stutter goes down as they fill up); `pipeline_catalog.bin` lists the graphics the game prepares before its first frame (only references into your game files, no game data) |
 
 In game:
@@ -284,7 +287,7 @@ In game:
   logic keeps its usual 60 steps a second (as in the 30 fps mode), so it runs at its normal speed; motion is a little
   less even than at 30 or 60. On the Steam Deck set the screen to 40 Hz (*Quick Access → Performance → Refresh
   rate: 40*) and leave the frame limit off. If anything looks too fast or too slow at 40, say so in an issue with
-  your `hwder.log`.
+  your `few.log`.
 
 Main `hwder_settings.ini` keys (they apply on the next start):
 
@@ -309,13 +312,43 @@ graphics the first time they appear (short stutters are expected); remove the la
 
 ## 7. Updating to a newer version
 
-Get the new source over the old one (`git pull`, or extract the new archive into the same folder, replacing files)
-and build again — `gerar-few.ps1` on Windows, `bash build-linux.sh` on Linux and the Deck. Only what changed is
-rebuilt, and your saves and settings are kept. `Game Files`, `data`, `generated`, `build` and the game folder must
-stay where they are.
+A new version doesn't need the whole build again: the update copies only the files that changed into the folder
+where you built the game and recompiles only what they touch, there. That is usually **a few minutes** instead of
+20–45 (and instead of an hour or more on the Deck). Your saves, settings and shader caches stay, and your shortcuts
+keep working. It works from any folder where v0.6.0 or later was built.
 
-The list of graphics prepared on the loading screen (fewer stutters the first time an effect appears) comes with
-each version and is installed when you build again; don't copy it by hand into a folder built by an older version.
+**Windows (FEW Recomp Setup):** extract the new zip into a **new** folder, as the first time, and open **FEW Recomp
+Setup.exe** in it. When your earlier version is next to it (or the setup remembers it), it shows it under **Earlier
+version** and the main button becomes **Update the game**; otherwise press **Choose folder…** on that line and pick
+the folder of the earlier version (the one with `Jogar no PC` in it). Press **Update the game**. When it is done, play
+from the earlier folder as before; the new folder only brought the update and can be deleted. **Build here
+instead** builds the new version from scratch in the new folder.
+
+By hand, from the new folder:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\gerar-few.ps1 -Upgrade D:\Games\FEW-Recomp-v0.6.0
+```
+
+It reuses the game files, keys and DLC folder of the earlier build (give `-BaseNsp`, `-Keys` or `-DlcDir` if they
+moved) and the update 1.5.0 it already unpacked.
+
+**Linux and Steam Deck:** extract the new version into a **new** folder and run, from it:
+
+```bash
+bash build-linux.sh --upgrade "/path/to/the/earlier/FEW-Recomp"
+```
+
+(the folder where you ran `build-linux.sh` before). It finds your game folder and game files from the earlier
+build; add `--out DIR` if you moved the game folder. The Steam shortcut keeps working.
+
+**Don't extract a new version over the old folder.** Every file in a release has the same date, so the build
+could not tell which ones changed; the build now notices and recompiles what is needed, but the update above does
+less work. Git users can `git pull` and build again as usual.
+
+If the earlier folder is gone, or the game was never built in it, build the new version from scratch as the first
+time. The list of graphics prepared on the loading screen comes with each version and is installed by the update
+or the build; don't copy it by hand into a folder built by an older version.
 
 For a Deck folder built on Windows (5C): run `gerar-deck.ps1` again and copy only `few` and `few-steam.sh` to the
 Deck; it keeps its own settings and saves.
@@ -349,22 +382,25 @@ Deck; it keeps its own settings and saves.
 | `Compiling failed` / `Killed` / `signal 9` during the compile | Out of memory: close other programs and run `bash build-linux.sh --jobs 2` (it resumes). Log: `build/linux/build.log` |
 | The build stopped when the screen turned off | Run the command again; it continues. Keep the Deck plugged in |
 | Not in Steam | Sign in to Steam once, then `bash build-linux.sh --steam` |
-| The game closes right away | Run `./FireEmblemWarriors/few-steam.sh` in a terminal to see the error, and read `FireEmblemWarriors/hwder.log` |
+| The game closes right away | Run `./FireEmblemWarriors/few-steam.sh` in a terminal to see the error, and read `FireEmblemWarriors/few.log` |
 
 **Both:**
 
 | Symptom | What to do |
 |---|---|
 | Stutter in the first minutes or in new scenes | Shaders compiling the first time a scene or effect is seen; it goes away as the caches fill up. The opening and the prologue battle are prepared before the first frame (the first start takes a few seconds longer) |
-| Black screen or crash at start | Update the GPU driver; read `hwder.log` |
+| Black screen or crash at start | Update the GPU driver; read `few.log` |
 
 ## 9. Reporting a problem
 
 Open an issue at <https://github.com/Azzulin/FEW-Recomp/issues> with:
 
-- where you play (Windows with CPU/GPU/driver, Linux distribution and GPU, or Steam Deck) and the release or commit;
+- the version (the first line of `few.log`, or the top right of FEW Recomp Setup). Fixes go into the latest
+  version: if yours is older, [update](#7-updating-to-a-newer-version) first and check whether it still happens;
+- where you play (Windows with CPU/GPU/driver, Linux distribution and GPU, or Steam Deck);
 - what you did and what happened (a screenshot or short clip helps);
-- `hwder.log` from the game folder, and for build problems the end of the script's output (on Linux, the whole
-  output is in `build-linux.log` next to the script, and the compiler's in `build/linux/build.log`).
+- `few.log` from the game folder (`hwder.log` up to v0.6.0). The game rewrites it every time it starts, so copy it
+  right after the problem, before playing again. For build problems, the end of the script's output (on Linux, the
+  whole output is in `build-linux.log` next to the script, and the compiler's in `build/linux/build.log`).
 
 **Never attach game files, keys, the built `few`/`few.exe` or saves.** The logs contain none of them.

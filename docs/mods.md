@@ -30,7 +30,7 @@ So a Switch mod zip can be extracted into its own folder as it is.
   differs only in upper/lower case still replaces the game's file (Windows tools often change case).
 - A mod is off when its folder name starts with `_` or `.`, or when it is switched off in the menu
   (saved as `mods_off=` in the settings, names separated by `/`).
-- Changes take effect at the next start. `hwder.log` lists each mod with how many files it replaced and
+- Changes take effect at the next start. `few.log` lists each mod with how many files it replaced and
   added (`mods:` lines).
 - Only RomFS (game data) mods. ExeFS patches (`exefs/`, `.ips`) are not supported: the game code is
   recompiled to C ahead of time, so code patches would have to be applied before recompiling.

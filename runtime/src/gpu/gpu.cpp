@@ -17,6 +17,7 @@
 #include "swizzle.h"
 #include "debug_flags.h"
 #include "perf_stats.h"
+#include "hwder/game_profile.h"
 
 extern "C" u64 hw_cntvct();
 
@@ -1211,7 +1212,7 @@ static void gpu_thread() {
     host::name_thread(L"HWDER GPU");
     if (int us = debug::value(debug::SampleUs, 0); us > 0) {
         const char* log = debug::str(debug::Log);
-        host::sample_current_thread(us, std::string(log && *log ? log : "hwder.log") + ".samples.txt");
+        host::sample_current_thread(us, std::string(log && *log ? log : HW_LOG_NAME) + ".samples.txt");
     }
     hang::set_thread(hang::kGpu, "pushbuffer");
     for (;;) {

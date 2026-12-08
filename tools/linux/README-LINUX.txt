@@ -33,7 +33,7 @@ Other commands: ./hwder-setup status | steam | desktop --desktop-icon | play | u
 Where things are
 ----------------
   ~/.local/share/HWDER/save        your saves
-  ~/.local/share/HWDER/build/play  the game (hwder), its settings (hwder_settings.ini), shader caches, hwder.log
+  ~/.local/share/HWDER/build/play  the game (hwder), its settings (hwder_settings.ini), shader caches, few.log
   ~/.local/share/HWDER/toolchain   the build tools
 Your game, keys and update files stay where they are and are never copied. Uninstall (keeps saves):
   ~/.local/share/HWDER/app/hwder-setup uninstall

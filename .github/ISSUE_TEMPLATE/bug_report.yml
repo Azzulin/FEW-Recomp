@@ -1,0 +1,66 @@
+name: Problem report
+description: The game crashes, freezes, looks wrong or the build fails.
+labels: []
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting! Fixes go into the latest version. If yours is older, please
+        [update](https://github.com/Azzulin/FEW-Recomp/blob/main/GUIDE.md#7-updating-to-a-newer-version) first (it only
+        takes a few minutes) and check whether it still happens.
+
+        **Never attach game files, keys, saves or the built `few.exe` / `few`.** The log contains none of them.
+  - type: input
+    id: version
+    attributes:
+      label: FEW Recomp version
+      description: The first line of `few.log` ("FEW Recomp v0.6.1 …"), or the top right of FEW Recomp Setup.
+      placeholder: v0.6.1
+    validations:
+      required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Where do you play?
+      options:
+        - Windows
+        - Steam Deck
+        - Linux PC
+        - Other handheld
+    validations:
+      required: true
+  - type: dropdown
+    id: how
+    attributes:
+      label: How did you build it?
+      options:
+        - FEW Recomp Setup
+        - gerar-few.ps1 by hand
+        - build-linux.sh
+        - RecompLauncher
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: hardware
+    attributes:
+      label: Hardware
+      description: CPU, GPU and driver version, RAM (on a Steam Deck, just "Steam Deck LCD/OLED").
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected and what happened instead. Where in the game (chapter, map, menu)
+        and whether it happens every time. A screenshot or a short clip helps.
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: |
+        Drag `few.log` from the game folder here (`Jogar no PC\few.log` on Windows, `FireEmblemWarriors/few.log` on
+        Linux; `hwder.log` before v0.6.1). The game rewrites it every time it starts: copy it right after the problem.
+        For a build problem, attach `build\setup-build.log` (Setup) or `build-linux.log` instead.
+    validations:
+      required: true

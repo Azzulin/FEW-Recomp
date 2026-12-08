@@ -1,6 +1,6 @@
 """Rewrite a Windows HWDER_SAMPLE_US report with function names (the exe's DWARF is not readable by DbgHelp).
 
-    python tools/symbolize_samples.py build/run/hwder.log.samples.txt [few.exe]
+    python tools/symbolize_samples.py build/run/few.log.samples.txt [few.exe]
 
 Every "?0x<address>" (an address inside the executable) is resolved with llvm-symbolizer from the HWDER toolchain
 (or PATH) and the counts of rows that become the same function are merged. Writes <report>.sym.txt.

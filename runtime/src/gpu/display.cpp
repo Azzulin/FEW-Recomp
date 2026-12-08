@@ -466,7 +466,7 @@ static void create_swapchain() {
     overlay::on_swapchain(g_images, sci.imageFormat);
 }
 
-// HWDER_VALIDATION: validation layer messages go to hwder.log (without a messenger the layer prints
+// HWDER_VALIDATION: validation layer messages go to the log (few.log) (without a messenger the layer prints
 // to the console only). Each message ID is logged in full the first 5 times, then counted; the counts
 // are summarised every 10 s and at exit.
 static std::mutex g_val_m;
@@ -552,7 +552,7 @@ static void init_vulkan() {
             ici.ppEnabledLayerNames = &layer;
             inst_ext.push_back(VK_EXT_DEBUG_UTILS_EXTENSION_NAME);
             messenger = true;
-            hw_log("display: HWDER_VALIDATION: %s enabled, messages go to hwder.log", layer);
+            hw_log("display: HWDER_VALIDATION: %s enabled, messages go to the log", layer);
         } else {
             hw_log("display: HWDER_VALIDATION is set but %s is not installed (it comes with the Vulkan SDK) - "
                    "starting without validation", layer);
