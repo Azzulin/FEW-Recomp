@@ -30,7 +30,8 @@ int main() {
     FILE* f = std::fopen("hwder_settings.ini", "w");
     check(f != nullptr, "open isolated settings");
     std::fputs("version=3\nasync_shaders=0\ndebug_env=HWDER_SETTINGS_TEST_ABSENT,HWDER_SETTINGS_TEST_EXTERNAL,HWDER_SETTINGS_TEST_EMPTY\n"
-               "face_labels=1\nremap_playstation=1,0,3,2,9,10,26,27,6,4,7,8,11,12,13,14\n", f);
+               "face_labels=1\nremap_playstation=1,0,3,2,9,10,26,27,6,4,7,8,11,12,13,14\n"
+               "title_keys_path=keys dir/title.keys\r\n", f);
     check(std::fclose(f) == 0, "write isolated settings");
     settings::load();
     auto equals = [](const char* name, const char* expected) {
@@ -47,6 +48,8 @@ int main() {
     check(settings::input().face_labels, "face_labels read");
     check(settings::input().remap[0][0] == 100, "unsaved layout follows face_labels (by label)");
     check(settings::input().remap[1][0] == 1, "saved layout is kept as written");
+    // Written by the build scripts when given --title-keys (RecompLauncher); read as a path, like keys_path.
+    check(settings::launch().title_keys_path == "keys dir/title.keys", "title_keys_path read");
     check(std::remove("hwder_settings.ini") == 0, "remove test settings");
     std::puts("settings environment precedence passed");
 }

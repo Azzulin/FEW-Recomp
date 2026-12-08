@@ -217,6 +217,14 @@ std::string env_str(const char* name) {  // UTF-8 (read wide: ANSI cannot spell 
 }
 
 std::string g_pick_nsp, g_pick_keys, g_pick_update;  // set_paths(), set_update()
+std::string g_pick_title_keys;                       // set_title_keys()
+
+// title.keys: HWDER_TITLE_KEYS, else the picked path, else the one beside the prod.keys in use. Empty = not given.
+std::string title_keys_path(const std::string& prod_keys) {
+    if (std::string e = env_str("HWDER_TITLE_KEYS"); !e.empty()) return e;
+    if (!g_pick_title_keys.empty()) return g_pick_title_keys;
+    return prod_keys.substr(0, prod_keys.find_last_of("\\/") + 1) + "title.keys";
+}
 
 // Candidate prod.keys locations, in priority order. An explicit path (HWDER_KEYS, else the picked one)
 // is the only candidate: a missing explicit file must not silently fall back to another prod.keys.
@@ -691,6 +699,8 @@ void set_paths(const std::string& nsp, const std::string& keys) {
 
 void set_update(const std::string& dir) { g_pick_update = dir; }
 
+void set_title_keys(const std::string& path) { g_pick_title_keys = path; }
+
 const Info& info() { return g_info; }
 
 void reset() {
@@ -725,8 +735,8 @@ bool init(const std::string& exe_dir, std::string& error) {
         }
     if (inf.keys_found) {
         load_key_file(inf.keys_path, st->keys.prod, false);
-        std::string tk = inf.keys_path.substr(0, inf.keys_path.find_last_of("\\/") + 1) + "title.keys";
-        load_key_file(tk, st->keys.titles, true);
+        inf.title_keys_path = title_keys_path(inf.keys_path);
+        load_key_file(inf.title_keys_path, st->keys.titles, true);
         inf.key_count = st->keys.prod.size();
         inf.title_key_count = st->keys.titles.size();
     } else if (inf.keys_explicit) {
@@ -746,6 +756,10 @@ bool init(const std::string& exe_dir, std::string& error) {
     if (inf.key_count == 0) return fail(Status::NoKeys, "no keys could be read from " + inf.keys_path);
     hw_log("nsp: %s", nsp.c_str());
     hw_log("nsp: keys from %s (%zu keys, %zu title keys)", inf.keys_path.c_str(), st->keys.prod.size(), st->keys.titles.size());
+    if (!env_str("HWDER_TITLE_KEYS").empty() || !g_pick_title_keys.empty())
+        hw_log(file_exists(inf.title_keys_path) ? "nsp: title keys from %s"
+                                                : "nsp: title.keys not found: %s (the NSP's own tickets still work)",
+               inf.title_keys_path.c_str());
 
     std::vector<PfsEntry> files;
     auto raw = [&](u64 off, u8* dst, u64 size) { return st->file.read(off, dst, size); };

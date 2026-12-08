@@ -3,6 +3,7 @@
 
     bash build-linux.sh                     everything: tools, update, ARM64 -> C, compile, game folder, Steam
     bash build-linux.sh --game-dir DIR      NSPs (and prod.keys) somewhere other than "Game Files"
+    bash build-linux.sh --title-keys FILE   title.keys, for NSPs without their tickets (else the one beside prod.keys)
     bash build-linux.sh --tools-only        only the pinned build tools (used by tools/deck/build-deck-wsl.sh)
 
 Runs on the system Python 3.8+ (standard library only), as a normal user: nothing is installed on the system.
@@ -215,6 +216,18 @@ def given_inputs(base, update, keys):
     return tuple(files)
 
 
+def given_title_keys(value):
+    """title.keys for NSPs without their tickets (--title-keys). Empty = not given: the game then reads a title.keys
+    beside prod.keys, if there is one."""
+    if not value:
+        return None
+    path = Path(value).expanduser().resolve()
+    if not path.is_file():
+        raise BuildError(f"The title.keys (--title-keys) was not found: {path}")
+    info(f"title  : {path}")
+    return path
+
+
 # ---- Build tools -----------------------------------------------------------------------------------------------
 
 def tools_home():
@@ -336,7 +349,7 @@ def run(command, env, log=None):
         return process.wait()
 
 
-def unpack_update(python, env, update, keys):
+def unpack_update(python, env, update, keys, title_keys=None):
     out = ROOT / "data" / "update"
     stamp = out / "source.txt"
     st = update.stat()
@@ -345,8 +358,8 @@ def unpack_update(python, env, update, keys):
         info("already unpacked")
         return out
     code = run([str(python), "-I", "-B", "-X", "utf8", "-c",
-                "import sys; sys.path.insert(0, sys.argv[1]); import game_update as g; sys.exit(g.main(sys.argv[2:5]))",
-                str(TOOLS), str(update), str(keys), str(out)], env)
+                "import sys; sys.path.insert(0, sys.argv[1]); import game_update as g; sys.exit(g.main(sys.argv[2:6]))",
+                str(TOOLS), str(update), str(keys), str(out)] + ([str(title_keys)] if title_keys else []), env)
     if code:
         raise BuildError("Could not unpack the update (the reason is on the 'update:' line above).")
     stamp.write_text(signature + "\n", encoding="utf-8")
@@ -468,7 +481,7 @@ HWDER_FRAME_OVERLAP=1
 """
 
 
-def publish(exe, out_dir, base, keys, update_dir, deck):
+def publish(exe, out_dir, base, keys, update_dir, deck, title_keys=None):
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / "save").mkdir(exist_ok=True)
     if shutil.which("pgrep") and subprocess.run(["pgrep", "-x", "few"], capture_output=True).returncode == 0:
@@ -494,6 +507,8 @@ def publish(exe, out_dir, base, keys, update_dir, deck):
     defaults = dict(COMMON_SETTINGS, **(DECK_SETTINGS if deck else {}), **launcher_settings(out_dir))
     write_settings(out_dir / "hwder_settings.ini",
                    {"nsp_path": str(base), "keys_path": str(keys), "update_path": str(update_dir)}, defaults)
+    if title_keys:  # without --title-keys the game reads the title.keys beside prod.keys
+        write_settings(out_dir / "hwder_settings.ini", {"title_keys_path": str(title_keys)}, {})
     if not os.access(out_dir / "few", os.X_OK):
         raise BuildError(f"{out_dir} does not allow running programs (a FAT/exFAT/NTFS drive, or mounted noexec). "
                          "Move this folder to the internal storage or an ext4/btrfs drive.")
@@ -511,6 +526,8 @@ def main(argv=None):
     ap.add_argument("--game-dir", default=str(ROOT / "Game Files"),
                     help='folder with the base, update 1.5.0 and DLC NSPs (default: "Game Files")')
     ap.add_argument("--keys", default="", help="your prod.keys (default: in the game folder or next to this script)")
+    ap.add_argument("--title-keys", default="", help="your title.keys, for NSPs without their tickets (default: none; "
+                                                     "the game reads one beside prod.keys)")
     ap.add_argument("--base", default="", help="the base game NSP itself, any name (with --update; skips --game-dir)")
     ap.add_argument("--update", default="", help="the update 1.5.0 NSP itself, any name (with --base)")
     ap.add_argument("--out", default=str(ROOT / "FireEmblemWarriors"), help="game folder (default: %(default)s)")
@@ -559,6 +576,7 @@ def main(argv=None):
                 base, update, keys = given_inputs(a.base, a.update, a.keys)
             else:
                 base, update, keys = find_inputs(a.game_dir, a.keys)
+            title_keys = given_title_keys(a.title_keys)
         step(f"Build tools (downloaded once, about 190 MB, kept in {tools_dir})", "tools")
         tc = ensure_toolchain(tools_dir)
         deps = ensure_linux_deps(tools_dir)
@@ -571,14 +589,14 @@ def main(argv=None):
         if os.environ.get("FEW_EVENTS"):
             window_build = start_window_build(python, env)
         step("Unpacking update 1.5.0 (data/update)", "update")
-        update_dir = unpack_update(python, env, update, keys)
+        update_dir = unpack_update(python, env, update, keys, title_keys)
         merge_found_entries(out_dir)
         step("Translating the game's ARM64 code to C (generated/)", "translate")
         translate(python, env, update_dir)
         step(f"Compiling ({jobs} at a time; the first time takes hours, later runs only redo what changed)", "compile")
         exe = compile_game(python, env, jobs, march)
         step(f"Game folder: {out_dir}", "finish")
-        publish(exe, out_dir, base, keys, update_dir, deck)
+        publish(exe, out_dir, base, keys, update_dir, deck, title_keys)
         info("few, few-steam.sh, few-record.sh, hwder_settings.ini" + (", hwder_env.txt" if deck else "") + ", save/")
         if a.steam is not False:
             step("Steam shortcut")

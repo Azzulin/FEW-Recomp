@@ -1,7 +1,7 @@
 <#
 RecompLauncher's setup step on Windows (started by few-prepare.bat, see tools/recomplauncher/manifest.py).
 
-    few-prepare.bat --game=<base.nsp> --update=<update.nsp> --keys=<prod.keys>
+    few-prepare.bat --game=<base.nsp> --update=<update.nsp> --keys=<prod.keys> [--title-keys=<title.keys>]
 
 Runs gerar-few.ps1 with the player's files and turns its output into the launcher's "progress <0-1> <text>" lines.
 The private toolchain (and the pinned Python that installs it, so the PC needs no Python) goes to a short folder in
@@ -27,7 +27,12 @@ function Write-Line([string]$text) { [Console]::Out.WriteLine($text); [Console]:
 # --- arguments: --game=... --update=... --keys=... (one argument each, as the launcher passes them) -------------
 $given = @{}
 foreach ($a in $args) {
-    if ($a -match '^--(game|update|keys)=(.*)$') { $given[$Matches[1]] = $Matches[2] }
+    if ($a -match '^--(game|update|keys|title-keys)=(.*)$') { $given[$Matches[1]] = $Matches[2] }
+}
+# --title-keys=<title.keys> is optional (for NSPs without their tickets); empty means not given.
+if ($given['title-keys'] -and -not (Test-Path -LiteralPath $given['title-keys'] -PathType Leaf)) {
+    Write-Line "The title.keys file was not found: '$($given['title-keys'])'. Pick it again on the setup screen."
+    exit 2
 }
 $what = @{ game = 'base game'; update = 'update 1.5.0'; keys = 'prod.keys' }
 foreach ($k in 'game', 'update', 'keys') {
@@ -95,6 +100,7 @@ Write-Progress-Line 0 'Starting the build'
 $params = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $root 'gerar-few.ps1'),
             '-BaseNsp', $given['game'], '-UpdateNsp', $given['update'], '-Keys', $given['keys'], '-ToolsData', $tools,
             '-NoUi')  # the launcher shows its own progress: no build window
+if ($given['title-keys']) { $params += @('-TitleKeys', $given['title-keys']) }
 
 $ErrorActionPreference = 'Continue'  # a native program's stderr is output here, not a failure
 & powershell.exe @params 2>&1 | ForEach-Object {

@@ -70,6 +70,7 @@ struct Input {
 struct Launch {
     std::string nsp_path;   // game file; empty = search beside the exe (HWDER_NSP wins)
     std::string keys_path;  // prod.keys; empty = search the usual places (HWDER_KEYS wins)
+    std::string title_keys_path;  // title.keys; empty = the one beside prod.keys (HWDER_TITLE_KEYS wins)
     std::string update_path;  // the game update unpacked by Setup; empty = base game only (HWDER_UPDATE wins)
     std::string aoc_dir;      // folder with the DLC NSPs; empty = the base game's folder (HWDER_AOC_DIR wins)
     bool skip_prelaunch = false;

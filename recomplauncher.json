@@ -12,6 +12,9 @@
           "type": "file",
           "extensions": [
             "nsp"
+          ],
+          "requires": [
+            "title-keys"
           ]
         }
       ],
@@ -33,6 +36,9 @@
           "type": "file",
           "extensions": [
             "nsp"
+          ],
+          "requires": [
+            "title-keys"
           ]
         }
       ]
@@ -47,6 +53,9 @@
           "type": "file",
           "extensions": [
             "nsp"
+          ],
+          "requires": [
+            "title-keys"
           ]
         }
       ],
@@ -62,6 +71,9 @@
           "type": "file",
           "extensions": [
             "nsp"
+          ],
+          "requires": [
+            "title-keys"
           ]
         }
       ],
@@ -77,6 +89,9 @@
           "type": "file",
           "extensions": [
             "nsp"
+          ],
+          "requires": [
+            "title-keys"
           ]
         }
       ],
@@ -92,6 +107,9 @@
           "type": "file",
           "extensions": [
             "nsp"
+          ],
+          "requires": [
+            "title-keys"
           ]
         }
       ],
@@ -107,6 +125,9 @@
           "type": "file",
           "extensions": [
             "nsp"
+          ],
+          "requires": [
+            "title-keys"
           ]
         }
       ],
@@ -124,6 +145,21 @@
           ]
         }
       ]
+    },
+    {
+      "id": "title-keys",
+      "label": "Your Nintendo Switch title.keys",
+      "help": "Only needed if your NSPs lack their tickets.",
+      "role": "key",
+      "optional": true,
+      "formats": [
+        {
+          "type": "file",
+          "extensions": [
+            "keys"
+          ]
+        }
+      ]
     }
   ],
   "prepare": {
@@ -133,7 +169,8 @@
     "args": [
       "--game={input:game}",
       "--update={input:update}",
-      "--keys={input:keys}"
+      "--keys={input:keys}",
+      "--title-keys={input:title-keys}"
     ],
     "label": "Building the game from your update (the first time takes about an hour on a PC and a few hours on a Steam Deck)",
     "done": [
@@ -147,6 +184,7 @@
     "env": {
       "HWDER_NSP": "{input:game}",
       "HWDER_KEYS": "{input:keys}",
+      "HWDER_TITLE_KEYS": "{input:title-keys}",
       "HWDER_UPDATE": "{install}/data/update",
       "HWDER_AOC_DIR": "{install}/dlc",
       "HWDER_NO_PRELAUNCH": "1"
