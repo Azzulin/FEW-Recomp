@@ -9,6 +9,27 @@ Vulkan rendering, for **Windows**, **Linux** and the **Steam Deck**. The game's 
 time and compiled with Clang; a runtime implements the Switch side (Horizon kernel, services, NVN/Maxwell GPU over Vulkan,
 audio, video, file system). No emulator, no JIT.
 
+> [!NOTE]
+> **Made for the Steam Deck and for mid-range and entry-level PCs.** This project is developed and tested on a
+> Steam Deck and a mid-range laptop. Unfortunately we don't have other machines, with more resources, to work and
+> test on. So stability on that kind of hardware comes first. Nobody here measures the game on high-end PCs, and
+> extras aimed at them (higher internal resolution, 120 fps, ultrawide) are not a priority. On integrated graphics,
+> 60 fps battles can slow down in dense fights: pick 30 fps (with *720p at 30 fps*) or 40 fps in the F1 menu.
+
+### Latest version: v0.6.1 (2026-12-08)
+
+- **Update in minutes instead of building again.** Extract the new version into a new folder, open FEW Recomp
+  Setup and press **Update the game**. It works from v0.6.0 or later, and on Linux and the Deck with
+  `bash build-linux.sh --upgrade <earlier folder>`. Saves, settings and shader caches stay.
+- **The log is now `few.log`**, and its first line says the version. Attach it when you report a problem.
+- **RecompLauncher:** `prod.keys` is picked for this game, and the build tools stay inside the game's folders.
+
+Before that, **v0.6.0** added an experimental 40 fps mode and made handhelds run cooler (the game sleeps instead of
+spinning while it waits for its next step). **v0.5.2–v0.5.5** prepare more graphics and battle effects on the loading
+screen, so there are fewer stutters the first time they appear.
+Every change: [CHANGELOG.md](https://github.com/Azzulin/FEW-Recomp/blob/main/CHANGELOG.md). Downloads:
+[Releases](https://github.com/Azzulin/FEW-Recomp/releases).
+
 > [!IMPORTANT]
 > **No game files are included** — no dump, keys, translated code or executable, in the repository or in the
 > releases. You need your own copy, legally obtained and dumped from your own console: the base game, update
@@ -32,8 +53,9 @@ inside it and double-click `build-linux.sh` (choose *Execute*), or run `bash bui
 
 Nothing is installed on the system and no admin/`sudo` is needed: pinned build tools are downloaded once and checked
 by SHA-256. The first build takes about 20–45 minutes on a desktop PC and longer on a Steam Deck; a window shows its
-steps, progress and time left, with a **Play** button at the end. It resumes if interrupted, and later updates only
-rebuild what changed.
+steps, progress and time left, with a **Play** button at the end. It resumes if interrupted. A game built with
+v0.6.0 or later moves to a newer version in a few minutes
+([Updating](GUIDE.md#7-updating-to-a-newer-version)).
 
 **Step-by-step guide, including a Steam Deck walkthrough for people who never used Desktop Mode:
 [GUIDE.md](GUIDE.md).** It also covers building the Deck version on a Windows PC, settings, saves, updating and
@@ -46,12 +68,12 @@ listing in its catalog is requested. See [GUIDE.md, section 5D](GUIDE.md#5d-with
 ### Status
 
 - **Windows:** boot, videos, menus, save creation, cutscenes and battles, with the five DLCs mounted. Battles run
-  at 60 fps in the game's own Performance mode (1280×720 like the Switch; 1080p optional) or 30 fps in Quality
-  mode.
+  at 60 fps in the game's own Performance mode (1280×720 like the Switch; 1080p optional), at 30 fps in Quality
+  mode, or at 40 fps (experimental).
 - **Linux:** built natively, like the Deck version, for any distribution with glibc 2.35+ (SteamOS, Bazzite, Arch,
   Fedora, Ubuntu 22.04+) with `build-linux.sh`; not yet played end to end outside the Deck.
 - **Steam Deck:** battles at 30 fps (the game's native pace) at 1280×720 with GPU particles; the densest fights can
-  still dip below 30. 60 fps is an option in the F1 menu.
+  still dip below 30. 40 fps (experimental, with the screen at 40 Hz) and 60 fps are options in the F1 menu.
 - **Known limits:** resolution scaling stays at 1×; HWDER's extras tied to *Hyrule Warriors* addresses (120 fps,
   ultrawide, LOD) are off; update 1.5.0 is required; the US release is the one tested here, and the Japanese release
   (also sold in Asia) is reported working by a player; shader stutter the first time each
@@ -101,6 +123,21 @@ module set and almost the same SDK (3.7.0 vs 3.5.1). Third-party sources are fet
 ([third_party/README.md](third_party/README.md)).
 
 ## Português
+
+> [!NOTE]
+> **Feito para o Steam Deck e para PCs intermediários e de entrada.** O projeto é desenvolvido e testado num Steam
+> Deck e num notebook intermediário. Infelizmente não temos outras máquinas, com mais recursos, para trabalhar e
+> testar. Por isso a estabilidade nesse tipo de hardware vem primeiro. Ninguém aqui mede o jogo em PCs topo de
+> linha, e extras voltados a eles (resolução interna maior, 120 fps, ultrawide) não são prioridade. Em placas de
+> vídeo integradas, as batalhas a 60 fps podem ficar lentas nas lutas cheias: escolha 30 fps (com *720p at 30 fps*)
+> ou 40 fps no menu F1.
+
+**Versão atual: v0.6.1 (08/12/2026).** Atualizar um jogo já gerado leva minutos: extraia a versão nova numa pasta
+nova, abra o FEW Recomp Setup e clique em **Update the game** (vale a partir da v0.6.0; no Linux e no Deck,
+`bash build-linux.sh --upgrade <pasta anterior>`). Saves, ajustes e caches de shaders ficam. O log agora se chama
+`few.log` e diz a versão na primeira linha: mande-o junto ao relatar um problema. A v0.6.0 trouxe o modo de 40 fps
+(experimental) e menos calor nos portáteis. Todas as mudanças: [CHANGELOG.md](https://github.com/Azzulin/FEW-Recomp/blob/main/CHANGELOG.md)
+(em inglês).
 
 Recompilação estática de *Fire Emblem Warriors* (Switch, update 1.5.0) para um programa nativo x86-64 com Vulkan,
 para **Windows**, **Linux** e **Steam Deck**. **Nenhum arquivo do jogo está incluído**: é preciso a sua própria cópia

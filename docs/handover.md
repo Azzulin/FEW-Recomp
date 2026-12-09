@@ -1,5 +1,20 @@
 # Handover — estado e próximos passos
 
+## Sessão de 2026-12-09: README com a versão e aviso de hardware
+
+A pedido do dono, o `README.md` ganhou, nas duas línguas, um aviso (`[!NOTE]`): o projeto é feito e testado num
+Steam Deck e num notebook intermediário, sem máquinas mais fortes para testar, então a prioridade é a estabilidade
+em Deck e PCs intermediários/de entrada, e em GPU integrada a dica é 30 fps (com "720p at 30 fps") ou 40. Também
+ganhou "Latest version: v0.6.1" com o resumo da v0.6.1, uma linha da v0.6.0 e da v0.5.2–0.5.5 e links absolutos
+para o `CHANGELOG.md` e as releases (os links absolutos funcionam fora do GitHub). Status: 40 fps citado no Windows
+e no Deck. O mesmo aviso, curto, entrou no cabeçalho fixo das notas de release (`tools/release_notes.py`), para
+quem só vê a release; `test_release.py` passa. **Ao lançar uma versão, atualize a seção "Latest version" do README
+junto com o `CHANGELOG.md`.** O guia do RecompLauncher (`sdk-files/guide.md`) não diz se a página do jogo mostra o
+README ou as notas da release: o launcher só lê o `recomplauncher.json` de cada release. Publicado na `main` em
+09/12 a pedido do dono, sem versão nova (só documentação e o texto das próximas notas). A v0.6.1 seguia como
+rascunho no GitHub (a última publicada era a v0.6.0, conferido pela API em 09/12): falta o dono apertar Publish; o
+rascunho tem as notas antigas, sem o aviso.
+
 ## Sessão de 2026-12-08: 40 fps aprovado no Deck, PRs #9 e #10 do RecompLauncher
 
 O dono jogou no Deck a 40 fps e aprovou (ver a sessão de 06/12 abaixo). A pedido dele, as PRs **#9** (`prod.keys`
@@ -31,6 +46,12 @@ termina em queda (`window closed - exiting`). Os três jogavam a "60 fps battles
 - `181044` (RTX 4070, build de 05/12, 15 min): saudável; os dois picos são carregamento (51 s) e o fechamento.
 - `187732` (AMD Radeon integrada, Vulkan 1.3, build de 07/12 = v0.6.0, 4,5 min): a GPU não segura 60 nas
   batalhas (janelas com média de 20–34 ms); velocidade do jogo normal (`game clock` 0,96–1,00x). O modo 30/40 serve.
+  Revisto em 09/12 (o jogador diz que "trava depois de alguns minutos"): não houve queda nem travamento. O que ele
+  chama de trava é **226–252 s a ~12 fps** (84 ms por quadro, `wait_serial` de ~35 ms) numa luta densa: 400–530
+  despachos e ~1000 draws por quadro, 3D a 1280×720 (configuração 3). O jogo seguiu a 1,00x e voltou a 60 fps no
+  menu; a janela foi fechada a 274 s. Um pipeline fora do catálogo (programa `08a87ff2cccdd76e`, pipeline
+  `a08ec7cbfd731fc9`) compilou a 174 s (quadro de 268 ms, 5 draws pulados). Os quadros de 0,4–0,5 s a 37 e 59 s são
+  carregamento. Recomendado: v0.6.1, *Battle frame rate* 30 com "720p at 30 fps" (ou 40), e o modelo do processador.
 - Os logs não dizem a versão do FEW Recomp (`HWDER unknown (commit unknown, built …)`): só a data do build.
 
 **Decisão do dono (08/12): ponto de partida na v0.6.0.** Correções valem daqui em diante; relatos de versões
@@ -54,7 +75,11 @@ anteriores pedem primeiro a atualização. E quem já tem o jogo gerado deve pod
   Funciona a partir de instalações da v0.6.0 (não precisa de nada gravado por ela). Junto: a versão no topo do log
   (`FEW Recomp v0.x.y`) e no modelo de issue.
 
-**Implementado (08/12, aprovado pelo dono; ainda não publicado):** detalhes em [updating.md](updating.md).
+**v0.6.1 (08/12):** commit `da21869` na `main` (CI verde), rascunho da release criado pelo Release e conferido (`SHA256SUMS` certo, 358 arquivos iguais ao commit, sem arquivo do jogo, `RELEASE`/`COMMIT` certos, Setup do CI com o botão novo, `build-linux.sh` 755): **falta o dono apertar Publish**. **Teste no Deck pendente** (o dono liga
+o Deck depois): baixar o tarball da v0.6.1 para uma pasta nova no cartão e rodar `build-linux.sh --upgrade
+<Games/FEW-Recomp-v0.5.5/FEW-Recomp-v0.5.5> --out <pasta de teste> --base/--keys <os do .ini do jogo do dono>
+--no-ui --no-steam` por `systemd-run --user`, sem tocar em `Games/FireEmblemWarriors`; depois `testar-no-deck.sh`
+na pasta de teste. Depois, responder a #12 não é preciso (já pedimos o log). **Implementado:** detalhes em [updating.md](updating.md).
 `tools/update_install.py` (cópia por conteúdo), `gerar-few.ps1 -Upgrade`, `build-linux.sh --upgrade`, Setup com
 **Update an earlier version...** / **Update the game** (acha a versão anterior ao lado ou em `setup.ini`
 `game_folder`), `gen_main.py` pula a tradução quando nada que ela lê mudou (`generated/.gen-inputs`) e só regrava

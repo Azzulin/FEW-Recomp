@@ -8,6 +8,8 @@ código do jogo).
 
 1. **CHANGELOG.md:** troque `## Unreleased` por `## FEW Recomp vX.Y.Z (AAAA-MM-DD)`, em inglês, para os jogadores.
    Essa seção vira as notas da release (`tools/release_notes.py`); sem ela, a release para com um aviso.
+   No **README.md**, atualize "Latest version" (inglês) e "Versão atual" (português): número, data e o resumo do que
+   mudou, com a versão anterior numa linha.
 2. **Commit e push** na `main` (a CI roda os testes; veja a aba Actions).
 3. **Tag:** `git tag vX.Y.Z` e `git push origin vX.Y.Z`. Pelo site também dá: *Releases > Draft a new release > Choose a
    tag*, digite a versão e *Create new tag* (mas aí o GitHub já cria um rascunho próprio; prefira a tag pelo git).
@@ -53,6 +55,7 @@ essas regras ao mexer em `tools/build_ui/`.
 ## Checklist rápido
 
 - [ ] `CHANGELOG.md` com a seção `## FEW Recomp vX.Y.Z (data)`
+- [ ] README com "Latest version" / "Versão atual" atualizados
 - [ ] push na `main`, CI verde
 - [ ] tag `vX.Y.Z` enviada
 - [ ] rascunho conferido (notas, zip, tarball, SHA256SUMS) e publicado, sem marcar pré-release

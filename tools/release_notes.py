@@ -16,6 +16,12 @@ HEADER = """> [!IMPORTANT]
 > **This release contains no game files, keys or executable.** You build the game on your own PC from your own
 > legally dumped copy: the base game, update **1.5.0** and (optionally) the DLCs, plus your `prod.keys`.
 
+> [!NOTE]
+> **Made for the Steam Deck and for mid-range and entry-level PCs.** It is developed and tested on a Steam Deck and a
+> mid-range laptop: we don't have other machines, with more resources, to work and test on. On integrated graphics,
+> pick 30 fps (with *720p at 30 fps*) or 40 fps battles in the F1 menu. More in the
+> [README](https://github.com/{repo}#english).
+
 ### How to get it
 
 | On | Download | Then |
